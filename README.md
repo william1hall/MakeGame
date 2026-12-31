@@ -9,7 +9,7 @@
 在支持终端操作的 AI 助手中，复制下面这段话。遇到工具授权提示时，请核对安装来源和写入范围。
 
 ```text
-请把 https://github.com/WitXiaojunjie/MakeGame 中的 make-game 技能安装到当前 AI 工具的个人技能目录。先检查同名技能，已有版本时先问我。优先使用本仓库 README 对应的一行安装命令，只安装 make-game，不修改游戏项目。完成后检查 SKILL.md、scripts 和 references，告诉我如何在当前工具中启用。
+请把 https://github.com/william1hall/MakeGame 中的 make-game 技能安装到当前 AI 工具的个人技能目录。先检查同名技能，已有版本时先问我。优先使用本仓库 README 对应的一行安装命令，只安装 make-game，不修改游戏项目。完成后检查 SKILL.md、scripts 和 references，告诉我如何在当前工具中启用。
 ```
 
 ### 一行安装命令
@@ -17,10 +17,21 @@
 已安装 Node.js（含 npx）和 Git、能访问 GitHub 与 npm 时，展开你的工具，复制一行到**终端**运行。使用 [Vercel Skills](https://github.com/vercel-labs/skills) 安装到当前用户目录。命令会跳过安装确认，已有同名技能可能被覆盖。部分工具共享技能目录，通常只需安装一次。
 
 <details>
+<summary>DSH（DeepSeek Harness）</summary>
+
+```sh
+npx --yes skills@1.13.1 add william1hall/MakeGame --skill make-game -a universal -g -y --copy
+```
+
+DSH 支持读取共享技能目录。这里使用 `-a universal` 安装到 `~/.agents/skills/make-game/`。若该目录已有最新版，可直接使用。新开 DSH 会话，输入 `/make-game` 调用。若未显示，请检查 `SKILL.md` 是否在该目录下，以及 [DSH 技能目录配置](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.zh.md)。
+
+</details>
+
+<details>
 <summary>Claude Code</summary>
 
 ```sh
-npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a claude-code -g -y --copy
+npx --yes skills@1.13.1 add william1hall/MakeGame --skill make-game -a claude-code -g -y --copy
 ```
 
 </details>
@@ -29,7 +40,7 @@ npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a claude-c
 <summary>Cursor</summary>
 
 ```sh
-npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a cursor -g -y --copy
+npx --yes skills@1.13.1 add william1hall/MakeGame --skill make-game -a cursor -g -y --copy
 ```
 
 </details>
@@ -38,7 +49,7 @@ npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a cursor -
 <summary>Antigravity</summary>
 
 ```sh
-npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a antigravity -g -y --copy
+npx --yes skills@1.13.1 add william1hall/MakeGame --skill make-game -a antigravity -g -y --copy
 ```
 
 </details>
@@ -47,7 +58,7 @@ npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a antigrav
 <summary>OpenCode</summary>
 
 ```sh
-npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a opencode -g -y --copy
+npx --yes skills@1.13.1 add william1hall/MakeGame --skill make-game -a opencode -g -y --copy
 ```
 
 </details>
@@ -56,7 +67,7 @@ npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a opencode
 <summary>GitHub Copilot</summary>
 
 ```sh
-npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a github-copilot -g -y --copy
+npx --yes skills@1.13.1 add william1hall/MakeGame --skill make-game -a github-copilot -g -y --copy
 ```
 
 </details>
@@ -65,7 +76,7 @@ npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a github-c
 <summary>Windsurf</summary>
 
 ```sh
-npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a windsurf -g -y --copy
+npx --yes skills@1.13.1 add william1hall/MakeGame --skill make-game -a windsurf -g -y --copy
 ```
 
 </details>
@@ -74,7 +85,7 @@ npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a windsurf
 <summary>Gemini CLI</summary>
 
 ```sh
-npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a gemini-cli -g -y --copy
+npx --yes skills@1.13.1 add william1hall/MakeGame --skill make-game -a gemini-cli -g -y --copy
 ```
 
 </details>
@@ -84,7 +95,7 @@ npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a gemini-c
 把下面这一行复制到 **Codex 对话框**，发送即可。
 
 ```text
-$skill-installer install https://github.com/WitXiaojunjie/MakeGame/tree/main/make-game
+$skill-installer install https://github.com/william1hall/MakeGame/tree/main/make-game
 ```
 
 安装完成后，重新打开 Codex。在游戏项目里输入 `$make-game`，选中技能后描述你想做的游戏。安装指令使用 [Codex 官方 Skill Installer](https://github.com/openai/skills#installing-a-skill)，需要能访问 GitHub。私有仓库需要相应的读取权限。
