@@ -1,8 +1,85 @@
 # MakeGame
 
-用中文和 Codex 一起开发游戏。从一句玩法想法开始，每次只讨论一个关键决定，再把决定整理成可执行的任务和可验证的验收条件。换会话时，可以从项目文件找回上次的进度。
+用中文和 AI 助手一起开发游戏。从一句玩法想法开始，每次只讨论一个关键决定，再把决定整理成可执行的任务和可验证的验收条件。换会话时，可以从项目文件找回上次的进度。
 
 ## 一句话安装
+
+### 直接发给 AI 助手
+
+在支持终端操作的 AI 助手中，复制下面这段话。遇到工具授权提示时，请核对安装来源和写入范围。
+
+```text
+请把 https://github.com/WitXiaojunjie/MakeGame 中的 make-game 技能安装到当前 AI 工具的个人技能目录。先检查同名技能，已有版本时先问我。优先使用本仓库 README 对应的一行安装命令，只安装 make-game，不修改游戏项目。完成后检查 SKILL.md、scripts 和 references，告诉我如何在当前工具中启用。
+```
+
+### 一行安装命令
+
+已安装 Node.js（含 npx）和 Git、能访问 GitHub 与 npm 时，展开你的工具，复制一行到**终端**运行。使用 [Vercel Skills](https://github.com/vercel-labs/skills) 安装到当前用户目录。命令会跳过安装确认，已有同名技能可能被覆盖。部分工具共享技能目录，通常只需安装一次。
+
+<details>
+<summary>Claude Code</summary>
+
+```sh
+npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a claude-code -g -y --copy
+```
+
+</details>
+
+<details>
+<summary>Cursor</summary>
+
+```sh
+npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a cursor -g -y --copy
+```
+
+</details>
+
+<details>
+<summary>Antigravity</summary>
+
+```sh
+npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a antigravity -g -y --copy
+```
+
+</details>
+
+<details>
+<summary>OpenCode</summary>
+
+```sh
+npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a opencode -g -y --copy
+```
+
+</details>
+
+<details>
+<summary>GitHub Copilot</summary>
+
+```sh
+npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a github-copilot -g -y --copy
+```
+
+</details>
+
+<details>
+<summary>Windsurf</summary>
+
+```sh
+npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a windsurf -g -y --copy
+```
+
+</details>
+
+<details>
+<summary>Gemini CLI</summary>
+
+```sh
+npx --yes skills@1.13.1 add WitXiaojunjie/MakeGame --skill make-game -a gemini-cli -g -y --copy
+```
+
+</details>
+
+### Codex 对话框
 
 把下面这一行复制到 **Codex 对话框**，发送即可。
 
@@ -13,7 +90,7 @@ $skill-installer install https://github.com/WitXiaojunjie/MakeGame/tree/main/mak
 安装完成后，重新打开 Codex。在游戏项目里输入 `$make-game`，选中技能后描述你想做的游戏。安装指令使用 [Codex 官方 Skill Installer](https://github.com/openai/skills#installing-a-skill)，需要能访问 GitHub。私有仓库需要相应的读取权限。
 
 <details>
-<summary>没有 Skill Installer 或想手动安装？</summary>
+<summary>想手动安装到 Codex？</summary>
 
 在 GitHub 上选择 **Code → Download ZIP**，解压后把整个 [make-game](make-game/) 文件夹放到下面任一位置。保留 `SKILL.md`、`scripts/` 和 `references/` 的相对位置。
 
@@ -27,6 +104,8 @@ $skill-installer install https://github.com/WitXiaojunjie/MakeGame/tree/main/mak
 </details>
 
 ## 第一次使用
+
+安装后重新打开工具或新建会话，在技能列表中查找 `make-game`。下面的 `$make-game` 是 Codex 的调用方式。其他工具可使用各自的技能选择器，或直接说「请使用 make-game 技能」再描述需求。若工具找不到技能，先检查其实际加载目录。能安装技能不代表宿主已支持自动派单或身份核验。
 
 **从零立项**
 
