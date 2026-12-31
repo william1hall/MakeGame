@@ -1,0 +1,84 @@
+// Public integration point. Keep the host verifier private from agent-supplied events.
+import {project} from './project.mjs'
+import {board} from './reviews.mjs'
+export {board,checklist,roles,reviewGaps} from './reviews.mjs'
+export {risks} from './risk.mjs'
+import {designDraft,auditDesign} from './design.mjs'
+import {verificationMatrix} from './quality.mjs'
+import {nextQuestion,taskCard,auditPlan} from './planning.mjs'
+export {auditPlan,taskCard,impact,nextQuestion} from './planning.mjs'
+export {backlog,csv,generateTests,validateTable} from './data.mjs'
+export {bank,topics} from './questions.mjs'
+export {defaults,evaluate} from './policy.mjs'
+export {transition,create} from './engine.mjs'
+export {default as guard} from './guard.mjs'
+
+export function studio(root,verify,harness){
+  const p=project(root)
+  function review({design,spatial=false}={}){
+    const {state,changes,clean,compatible,stale,locked,build}=p.status()
+    const status={name:state.name,revision:state.revision,owner:state.owner,next:state.next,
+      stop:state.stop,dispatchPaused:state.dispatchPaused,changes,clean,compatible,stale,locked,build}
+    if(!compatible)return status
+    status.reviews=board(state,build)
+    const report=auditPlan(state)
+    if(!report.ok)return {...status,report,pending:state.pending}
+    const draft=design??designDraft(state,{spatial})
+    const designReport=auditDesign(draft)
+    if(draft.revision!==state.revision||draft.name!==state.name||draft.version!==state.game){
+      designReport.errors.push('分案与当前项目或版本不匹配')
+      designReport.ok=false
+    }
+    return {...status,report,pending:state.pending,design:draft,designReport,
+      verification:verificationMatrix(state,build),
+      tasks:state.tasks.map(t=>({
+        id:t.id,title:t.title,status:t.status,paused:t.pause,waiting:t.waiting,
+        current:!t.invalidated&&t.accepted?.build===build,
+        card:taskCard(state,t.id),question:nextQuestion(state,t.id)
+      }))}
+  }
+  async function submit(event,changes){
+    if(typeof verify!=='function')throw Error('宿主未提供独立核验，保持只读')
+    const payload=structuredClone(event),snapshot=p.status()
+    const data=changes&&Object.fromEntries(Object.entries(changes).map(([k,v])=>[k,Buffer.isBuffer(v)?Buffer.from(v):v]))
+    if(data&&payload.action!=='write')throw Error('禁止附带未声明的文件写入')
+    const host=await verify(structuredClone(payload),snapshot,structuredClone(data))
+    if(!host||host.allow!==true)throw Error('宿主未核准本次操作')
+    if(payload.action==='migrate')return p.migrate(payload,host)
+    return p.commit(payload,{...host,changes:data})
+  }
+  // Host callback receives an isolated task packet, never submit or the verifier.
+  async function dispatch(requests){
+    if(typeof harness?.run!=='function')throw Error('须提供宿主审查回调或改用手动回传')
+    const queue=structuredClone(requests),out=[]
+    if(!Array.isArray(queue)||new Set(queue.map(r=>r.key)).size!==queue.length||
+      queue.some(r=>typeof r.key!=='string'||!r.key.trim()||!Array.isArray(r.after||[])||!Array.isArray(r.deps||[])))
+      throw Error('审查批次须有唯一编号及有效依赖列表')
+    const limit=Number.isSafeInteger(harness.capacity)&&harness.capacity>0?harness.capacity:1
+    while(queue.length){
+      const batch=[]
+      for(let k=0;k<queue.length&&batch.length<limit;){
+        const req=queue[k]
+        if(req.after?.some(key=>!out.some(x=>x.key===key&&x.ok))){k++;continue}
+        const deps=[...(req.deps||[]),...(req.after||[]).map(key=>out.find(x=>x.key===key).job)]
+        const opened=await submit({...req,action:'openReview',deps,revision:p.status().state.revision})
+        queue.splice(k,1)
+        if(!opened.allow){out.push({key:req.key,ok:false,reasons:opened.reasons});continue}
+        batch.push({key:req.key,job:opened.job})
+      }
+      if(!batch.length)break
+      const results=await Promise.allSettled(batch.map(({job})=>Promise.resolve().then(()=>harness.run(structuredClone(job)))))
+      for(const [index,{key,job}] of batch.entries()){
+        const result=results[index]
+        if(result.status==='rejected'){out.push({key,job:job.key,ok:false,error:String(result.reason)});continue}
+        const r=await submit({action:'reportReview',job:job.key,id:job.id,results:result.value,revision:p.status().state.revision})
+        out.push({key,job:job.key,ok:r.allow&&result.value.every(x=>x.pass),reasons:r.reasons})
+      }
+    }
+    return {out,waiting:queue}
+  }
+  return Object.freeze({review,submit,dispatch})
+}
+export {designDraft,auditDesign,auditMap} from './design.mjs'
+export {taskCSV,verificationMatrix,verificationCSV,auditCases,compareState} from './quality.mjs'
+
