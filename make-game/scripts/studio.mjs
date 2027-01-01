@@ -99,7 +99,15 @@ export function studio(root,verify,harness){
     try{return await present(q,{...harness,askCard:harness?.askCard?.bind(harness),textOnly:textOnly||harness?.textOnly})}
     finally{active.delete(q.key)}
   }
-  return Object.freeze({review,submit,dispatch,ask})
+  async function reviewStage(){
+    const b=review().reviews?.stage
+    if(!b?.request||!b.ready)throw Error('先完成任务并由用户确认转段或交付')
+    const id=b.ids[0]
+    const requests=b.request.roles.filter(k=>b.gaps.includes(k)).map(key=>({key,id,stage:true,nodes:[key]}))
+    if(b.gaps.includes('stage'))requests.push({key:'stage',id,nodes:['stage'],after:requests.map(r=>r.key)})
+    return dispatch(requests)
+  }
+  return Object.freeze({review,submit,dispatch,reviewStage,ask})
 }
 export {designDraft,auditDesign,auditMap} from './design.mjs'
 export {taskCSV,verificationMatrix,verificationCSV,auditCases,compareState} from './quality.mjs'

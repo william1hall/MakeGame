@@ -1,3 +1,4 @@
+import {enterStage,order} from './milestones.mjs'
 import guard from './guard.mjs'
 import {prepareQuestion,parseReply} from './interaction.mjs'
 import {reviewActions,reviewEvent} from './reviews.mjs'
@@ -10,7 +11,7 @@ const copy=x=>JSON.parse(JSON.stringify(x))
 const run=['start','resume','write','merge','complete','release']
 export function create({name,owner,lead,game,requirements=[]}){
   requireValue([name,owner,lead,game].every(text)&&unique(requirements)&&requirements.every(id),'缺少项目基本信息或需求编号重复')
-  return {name,owner,lead,game,format:1,skill:'1.2.0',revision:0,requirements:[...requirements],
+  return {name,owner,lead,game,format:1,skill:'1.3.0',revision:0,requirements:[...requirements],
     tasks:[],grants:[],sessions:{},answers:{},rules:[],waivers:[],results:[],next:'确认核心循环与首版范围'}
 }
 function invalidate(s,scope){
@@ -70,9 +71,14 @@ function apply(s,e,c,decision){
         check(!s.tasks.some(t=>t.id===id),'任务编号已存在')
         s.tasks.push({id,title,milestone,systems,requirements,deps,files,outputs,acceptance,changes,
           status:'待开始',manual:x.manual!==false,important:!!x.important,authors:[],tags:x.tags||[],
-          core:!!x.core,playable:!!x.playable,majorChange:!!x.majorChange})
+          core:!!x.core,playable:!!x.playable,majorChange:!!x.majorChange||x.tags?.some(k=>['存档损坏风险','不兼容架构','推翻核心玩法','不可逆损失'].includes(k))===true})
         check(Array.isArray(x.tags||[])&&(x.tags||[]).every(text),'任务风险标签异常')
       }
+      const keys=order(s)
+      const active=keys.indexOf(s.entered)
+      check(active<0||keys.slice(0,active).every(k=>s.crossings?.some(x=>x.from===k)),'不可在当前阶段之前插入阶段')
+      check(!(e.tasks||[]).some(x=>s.crossings?.some(y=>y.from===x.milestone)),'已结束阶段不能新增任务')
+      for(const x of s.tasks)check(x.deps.every(k=>keys.indexOf(s.tasks.find(y=>y.id===k)?.milestone)<=keys.indexOf(x.milestone)||x.status==='取消'),'不可依赖后续阶段')
       if(e.releaseIds){
         check(unique(e.releaseIds)&&e.releaseIds.length&&e.releaseIds.every(i=>s.tasks.some(x=>x.id===i)),'无效交付范围')
         s.releaseIds=e.releaseIds
@@ -136,7 +142,8 @@ function apply(s,e,c,decision){
       decision.affected=s.tasks.map(x=>x.id)
       break
     }
-    case 'start':
+    case 'start':{
+      enterStage(s,t.milestone,c.build)
       t.authors=[...new Set([...(t.authors||[]),s.lead,e.worker].filter(Boolean))]
       t.startRisks=risks(s,t)
       t.status='执行中'
@@ -145,6 +152,7 @@ function apply(s,e,c,decision){
         t.worker=e.worker
       }
       break
+    }
     case 'ack':
       check(t?.worker&&c.stoppedWorker===t.worker&&text(e.receipt),'外部任务缺少停止回执')
       delete t.waiting;delete t.worker
@@ -190,6 +198,7 @@ function apply(s,e,c,decision){
       break
     case 'note':
     case 'handoff':
+      if(action==='note'&&e.reconcile)delete s.stageRequest
       check(text(e.next)||text(e.text),'缺少记录')
       if(action==='handoff')check(!s.tasks.some(x=>x.worker||x.waiting)&&text(e.next),'未收回全部工作或缺少下一步')
       break

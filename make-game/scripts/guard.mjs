@@ -35,7 +35,7 @@ function makeGameGuard(state,event,context,childCheck=false){
   if(state.skill&&state.skill!==context.skill)fail('技能要求与加载版本不符')
   if(!text(state.owner)||context.owner!==state.owner)fail('当前工具非主持方')
   if(!Number.isInteger(state.revision)||event.revision!==state.revision)fail('状态版本不一致')
-  if(state.format!==1||context.skill!=='1.2.0'||(state.pin&&context.skill!==state.pin))fail('版本不兼容')
+  if(state.format!==1||context.skill!=='1.3.0'||(state.pin&&context.skill!==state.pin))fail('版本不兼容')
   if(context.clean!==true)fail('文件变化尚未核对')
   if(action==='ask'){
     if(state.stop)fail('全局暂停')
@@ -86,6 +86,7 @@ function makeGameGuard(state,event,context,childCheck=false){
   if(run&&t){
     if(action!=='resume'){
       const phase=['write','start'].includes(action)?'start':action
+      if((action==='release'||action==='start'&&state.stageRequest?.to===t.milestone)&&state.stageRequest&&!verified(state.stageRequest.ref))fail('转段确认来源失效')
       for(const gap of reviewGaps(state,t,phase,context.build))
         if(!(action==='write'&&gap==='P0/P1 未关闭'&&state.issues?.some(i=>i.ready&&i.tasks.includes(t.id))))fail('审查未完成 '+gap)
     }

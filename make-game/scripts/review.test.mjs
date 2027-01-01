@@ -116,20 +116,26 @@ function fixture(t){
   function reviewNodes(nodes){
     const j=go({action:'openReview',id:'T01',nodes}).job
     go({action:'reportReview',id:'T01',job:j.key,results:nodes.map(node=>({node,summary:'测试通过',proof:'fixture',pass:true,findings:[]}))},
-      {verifiedProofs:['fixture'],reviewReceipt:{job:j.key,build:j.build,readOnly:true,mode:'self',unavailable:true}})
+      {verifiedProofs:['fixture'],reviewReceipt:{job:j.key,build:j.build,readOnly:true,mode:'native',agent:'fresh',verified:true,invoked:true,fresh:true}})
   }
   function start(){
     for(const [scope,o] of Object.entries(sample.sessions))for(const [field,value] of Object.entries(o.answers))
       go({action:'answer',scope,field,value},{},true)
     go({action:'approve',grant:{...sample.grants[0],actions:[...sample.grants[0].actions,'resume']},reason:'虚构用例'},{},true)
-    assert.equal(act({action:'start',id:'T01'}).allow,false)
-    reviewNodes(['interview','concept','design'])
+    assert.equal(p.status().state.reviews?.length||0,0)
     go({action:'start',id:'T01'})
   }
-  return {dir,p,host,act,go,start,reviewNodes}
+  function prepare(roles){
+    const build=p.status().build
+    const result={task:'T01',id:'A01',build,proof:'src:1',status:'通过',actual:'测试'}
+    go({action:'record',id:'T01'},{verifiedProofs:['src:1'],result})
+    go({action:'complete',id:'T01'},{verifiedProofs:['src:1']})
+    go({action:'requestStage',from:'M1',to:null,ids:['T01'],build,roles},{},true)
+  }
+  return {dir,p,host,act,go,start,reviewNodes,prepare}
 }
 test('真实文件差异触发风险，动态并行后串行依赖，回执按单登记',async t=>{
-  const {dir,host,go,start,p}=fixture(t)
+  const {dir,host,go,start,p,prepare}=fixture(t)
   start()
   go({action:'write',id:'T01',files:['src/route.mjs']},{changes:{'src/route.mjs':'export const saveGame = { fuel: 3 }'}})
   const receipts=new Map()
@@ -145,21 +151,23 @@ test('真实文件差异触发风险，动态并行后串行依赖，回执按�
   })
   const build=p.status().build
   assert.ok(instance.review().reviews.tasks[0].risks.includes('存档与迁移'))
-  const requests=['策划','程序','文案'].map((key,i)=>({key,id:'T01',nodes:[key],after:i===2?['策划','程序']:[]}))
+  prepare(['策划','程序','文案'])
+  const requests=['策划','程序','文案'].map((key,i)=>({key,id:'T01',stage:true,nodes:[key],after:i===2?['策划','程序']:[]}))
   const r=await instance.dispatch(requests)
   assert.equal(peak,2)
   assert.deepEqual(r.waiting,[])
   assert.ok(r.out.length===3&&r.out.every(x=>x.ok))
   assert.equal(p.status().build,build)
   assert.deepEqual(instance.review().reviews.tasks[0].complete,[])
-  go({action:'write',id:'T01',files:['src/route.mjs']},{changes:{'src/route.mjs':'export const saveGame = { fuel: 2 }'}})
-  assert.ok(instance.review().reviews.tasks[0].complete.length)
+  assert.deepEqual(instance.review().reviews.stage.gaps,['stage'])
 })
 test('宿主失败保持未完成，依赖不启动',async t=>{
-  const {dir,host,start}=fixture(t)
+  const {dir,host,start,go,prepare}=fixture(t)
   start()
+  go({action:'write',id:'T01',files:['src/route.mjs']},{changes:{'src/route.mjs':'test'}})
+  prepare(['文案','程序'])
   const app=studio(dir,()=>({...host,allow:true}),{run(){throw Error('不可用')}})
-  const r=await app.dispatch([{key:'A',id:'T01',nodes:['文案']},{key:'B',id:'T01',nodes:['程序'],after:['A']}])
+  const r=await app.dispatch([{key:'A',id:'T01',stage:true,nodes:['文案']},{key:'B',id:'T01',nodes:['程序'],after:['A']}])
   assert.equal(r.out[0].ok,false)
   assert.equal(r.waiting.length,1)
   assert.equal(app.review().reviews.jobs.at(-1).status,'open')
@@ -175,7 +183,7 @@ test('旧版必须经人工批准迁移，备份保留且不继承虚构通过�
   assert.throws(()=>p.migrate(e,host))
   const backup=p.migrate(e,{...host,verifiedUserRefs:['upgrade'],confirmation:{...e,ref:'upgrade',role:'user'}})
   assert.equal(JSON.parse(fs.readFileSync(backup)).skill,'1.0.0')
-  assert.equal(p.status().state.skill,'1.2.0')
+  assert.equal(p.status().state.skill,'1.3.0')
   assert.deepEqual(p.status().state.reviews,[])
 })
 test('完整接续、写入、验收、交付和索引重建',t=>{
@@ -193,7 +201,8 @@ test('完整接续、写入、验收、交付和索引重建',t=>{
   go({action:'record',id:'T01'},{...proofs,result})
   go({action:'complete',id:'T01'},proofs)
   assert.equal(act({action:'release',id:'T01',build},proofs,true).allow,false)
-  reviewNodes(['core','playable','release'])
+  go({action:'requestStage',from:'M1',to:null,ids:['T01'],build,roles:[]},{},true)
+  reviewNodes(['stage'])
   go({action:'release',id:'T01',build},proofs,true)
   assert.equal(p.status().state.released.build,build)
   assert.equal(p.rebuildIndex(DatabaseSync),1)
@@ -384,4 +393,33 @@ test('只读生成草稿不得修改原始任务',()=>{
   const d=designDraft(state)
   d.cards[0].files.push('outside')
   assert.deepEqual(state.tasks[0].files,['src/route.mjs'])
+})
+
+test('真实项目 M1 到 M2：未确认不启动，零专项一次总审，重新打开后不重派',async t=>{
+  const {dir,host,act,go,start,p}=fixture(t)
+  const next={...sample.tasks[0],id:'T02',milestone:'M2',files:['two.js'],outputs:['two.js']}
+  go({action:'plan',tasks:[next],releaseIds:['T01','T02']},{},true)
+  start()
+  for(const [field,value] of Object.entries(sample.sessions['task:T01'].answers))
+    go({action:'answer',scope:'task:T02',field,value},{},true)
+  go({action:'approve',grant:{ids:['T02'],actions:['start']},reason:'允许开发'},{},true)
+  const receipts=new Map()
+  const app=studio(dir,e=>({...host,allow:true,verifiedProofs:['ok'],reviewReceipt:receipts.get(e.job)}),{
+    run(j){
+      receipts.set(j.key,{mode:'native',agent:j.key,verified:true,fresh:true,invoked:true,job:j.key,build:j.build,readOnly:true})
+      return [{node:'stage',pass:true,proof:'ok',summary:'通过',findings:[]}]
+    }
+  })
+  for(let i=0;i<5;i++)go({action:'write',id:'T01',files:['src/route.mjs']},{changes:{'src/route.mjs':'export const saveGame='+i}})
+  const {build}=p.status(),proofs={verifiedProofs:['ok']}
+  go({action:'record',id:'T01'},{...proofs,result:{task:'T01',id:'A01',build,status:'通过',proof:'ok',actual:'通过'}})
+  go({action:'complete',id:'T01'},proofs)
+  await assert.rejects(app.reviewStage(),/用户/)
+  assert.equal(act({action:'start',id:'T02'}).allow,false)
+  go({action:'requestStage',from:'M1',to:'M2',ids:['T01'],roles:[],build},{},true)
+  assert.equal((await app.reviewStage()).out[0].ok,true)
+  assert.deepEqual((await app.reviewStage()).out,[])
+  assert.equal(project(dir).status().state.reviews.length,1)
+  go({action:'start',id:'T02'})
+  assert.equal(app.review().reviews.stage.from,'M2')
 })

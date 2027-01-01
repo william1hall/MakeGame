@@ -4,35 +4,42 @@
 
 ## 开工与风险
 
-在 plan 中登记任务。重要任务标 important，核心系统完成任务标 core，可玩里程碑标 playable，重大变更标 majorChange 或通过 changes 关联变更访谈。tags 可填如“核心玩法”、字段名。已有 important 和 manual 的真人验收规则仍然有效。
+在 plan 中登记任务。重要任务标 important，核心系统完成任务标 core，可玩里程碑标 playable，重大变更标 majorChange，或使用精确 tags 存档损坏风险、不兼容架构、推翻核心玩法、不可逆损失。changes 仅关联访谈。tags 可填如“核心玩法”、字段名。已有 important 和 manual 的真人验收规则仍然有效。
 
 主制作人在立项和系统设计时自动建立项目规则。提交 riskRules，带 reason 和完整 rules 数组。每项包含唯一 id、kind（system、file、field）和 value。系统编号、相对路径或字段名忽略大小写精确匹配。更新后立即重算，允许降低项目风险，不会清除已登记问题或覆盖内置规则。
 
-读取 review().reviews 查看 tasks、jobs、issues。每项任务的 start、complete、release 为相应动作缺少的检查项。开工时记录 startRisks，写入候选成果后检查实际路径、修改前后文本中的常见字段和通用关键字。文本匹配可能误报或漏报。二进制、引擎专有格式及语义变化需登记文件、系统和 tags，并由主制作人补充判断。高风险至少选一个专项岗位。各岗位独立派单，主制作人可追加审查。
+读取 review().reviews 查看 tasks、jobs、issues。每项任务的 start、complete、release 为相应动作缺少的检查项。开工时记录 startRisks，写入候选成果后检查实际路径、修改前后文本中的常见字段和通用关键字。文本匹配可能误报或漏报。二进制、引擎专有格式及语义变化需登记文件、系统和 tags，并由主制作人补充判断。风险提示用来选择阶段专项。普通命中不强制派单。
 
-## 派单
+## 转段与派单
 
-由主制作人调用 studio(root, verify, harness)。harness.capacity 为可并发数，缺省为 1。harness.run(job) 通过宿主的原生工具启动审查者并返回结果数组。宿主按 job.key 私下保存调用回执与证据，verify 在 reportReview 时独立比对完整报告。不会安装后台服务。
+纯 M 加整数按数字排序，其他名称按首次登记排序。取消任务不参与。提前登记下一阶段，末阶段登记 releaseIds。读取 reviews.stage 的 from、to、ids、ready、request 和 gaps。to 为 null 表示准备交付，范围包括最终阶段及 releaseIds。阶段内可以连续开发，重大变更使用 change 在任务开始前单独检查。
+
+确认阶段成果达到退出条件，等待用户表达进入下一阶段或准备交付的意愿。主制作人汇总风险，自主选择 roles，允许空数组。宿主核实完整事件，转段意向不授予额外文件权限。已有 request 时直接接续。计划、需求或外部核对导致范围失效后，重新确认。修复后重新测试并完成任务，再用原单复审。
 
 ```js
 const app = studio(root, verify, harness)
-const batch = await app.dispatch([
-  {key:'rules',id:'T01',nodes:['策划']},
-  {key:'copy',id:'T01',nodes:['文案']},
-  {key:'code',id:'T01',nodes:['程序'],after:['rules']}
-])
+const {revision,build,reviews:{stage}} = app.review()
+const {from,to,ids} = stage
+if (!stage.request) {
+  const r = await app.submit({action:'requestStage',revision,build,from,to,ids,roles,userRef})
+  if (!r.allow) throw Error(r.reasons.join('、'))
+}
+const batch = await app.reviewStage()
 ```
+
+harness.capacity 缺省为 1。harness.run(job) 只读执行并返回结果数组。verify 核对宿主独立保存的调用回执和报告。reviewStage() 只派尚缺的专项，完成后再派一单 stage。没有回调时手动 openReview 取 ids[0] 为 id，专项传 stage 为 true 和单一岗位 nodes，总审用 nodes 为 ['stage']。全新独立 Agent 是初次阶段总审的必要条件。没有独立 Agent 时暂停转段。未核验身份必须如实标注。
 
 检查 batch.out 和 waiting。after 是批内依赖，deps 是已通过的审查单编号。失败或依赖不满足时禁止假定完成。调用异常后从 jobs 取回 open 状态原单重试，避免重复派单。宿主没有回调接口时，逐次 submit 发送 openReview（id、nodes、可选 deps），使用返回的 job 调用原生工具，再提交 reportReview（id、job 为审查单编号、results）。不要将项目写权限或 verify 传给审查者。
 
 | nodes | 何时使用 |
 | --- | --- |
-| interview、concept、design | 访谈、立项核心循环、系统总案与架构。完成相应准备后在开工前提交，绑定项目计划与需求版本 |
-| change | 重大变更开工前，按变更任务登记 |
-| 策划、架构、程序、文案 | 每单一个岗位，检查数值规则、数据契约、代码测试、剧情术语等 |
-| core、playable、release | 对应核心任务、可玩里程碑与正式交付。交付时覆盖 releaseIds 内全部任务 |
+| change | 重大变更单独提前审查 |
+| 策划、架构、程序、文案 | 主制作人按需选择，每岗一单，覆盖阶段范围 |
+| stage | 专项通过后一次总审，末阶段同时覆盖交付 |
 
-总审必须使用全新 Agent。前置条件均已满足时，同版本节点可合并，例如 ['core','playable','release']。每个节点一项结论。审查者只读，优先复用对应版本证据，额外测试仅在隔离副本运行。无法隔离时要求主制作人补证。报告内容变化后重新核验版本。不得用通过标记代替真人确认。
+检查 reviews.stage.gaps 为空再 start 下一阶段首项任务。首次开工记录 crossings，后续构建不重复打开历史转段。末阶段仍需用户确认 release 和当前版本证据。旧节点仅供历史记录与复审。
+
+审查者只读，优先复用对应版本证据，额外测试仅在隔离副本运行。无法隔离时要求主制作人补证。报告内容变化后重新核验版本。不得用通过标记代替真人确认。
 
 ## 结果与身份
 
@@ -40,7 +47,7 @@ results 每项包含 node、布尔 pass、summary、proof、findings。每个问
 
 - 原生调用使用 mode 为 native、invoked 为 true。可核验时提供 agent、verified 为 true，全新总审另需 fresh 为 true。已知作者或岗位冲突不可降级。
 - 已实际调用且身份无法验证时标记 verifiable 为 false。能识别的编号仍应提供。核验失败不可冒充信息缺失。
-- 无法启动独立 Agent 时由主制作人分角色完成，使用 mode 为 self 和 unavailable 为 true。原审查者失联的增量复审用 originalLost 为 true。交付说明逐单披露独立性。
+- 专项无法启动独立 Agent 时由主制作人分角色完成，使用 mode 为 self 和 unavailable 为 true。原审查者失联的增量复审用 originalLost 为 true。交付说明逐单披露独立性。
 - 只有非强制或过期的单可 withdrawReview，带 id、job、reason。主制作人按成本决定是否终止，先收回任务并保存已有发现。已发现的严重问题必须登记，不得以撤单代替处理。
 
 ## 修复与复审
