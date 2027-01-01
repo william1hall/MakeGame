@@ -1,4 +1,5 @@
 import guard from './guard.mjs'
+import {prepareQuestion,parseReply} from './interaction.mjs'
 import {reviewActions,reviewEvent} from './reviews.mjs'
 import {risks} from './risk.mjs'
 import {defaults,confirmed as confirmedPlan} from './policy.mjs'
@@ -9,7 +10,7 @@ const copy=x=>JSON.parse(JSON.stringify(x))
 const run=['start','resume','write','merge','complete','release']
 export function create({name,owner,lead,game,requirements=[]}){
   requireValue([name,owner,lead,game].every(text)&&unique(requirements)&&requirements.every(id),'缺少项目基本信息或需求编号重复')
-  return {name,owner,lead,game,format:1,skill:'1.1.0',revision:0,requirements:[...requirements],
+  return {name,owner,lead,game,format:1,skill:'1.2.0',revision:0,requirements:[...requirements],
     tasks:[],grants:[],sessions:{},answers:{},rules:[],waivers:[],results:[],next:'确认核心循环与首版范围'}
 }
 function invalidate(s,scope){
@@ -85,22 +86,29 @@ function apply(s,e,c,decision){
       const entry=s.sessions[e.scope]??={answers:{},questions:[]}
       entry.questions??=[]
       if(!standard)entry.questions.push({key:e.key,text:e.question,critical:e.critical,requirement:e.requirement,impact:e.impact,basis:e.basis})
-      s.pending={key:e.key,scope:e.scope,field:e.field,question:e.question}
+      s.pending=prepareQuestion(e)
       break
     }
     case 'answer':{
       check(e.scope==='project'||s.tasks.some(x=>sessions(x).includes(e.scope)),'未知访谈对象')
       check(id(e.field)&&text(e.value),'答案不完整')
       const key=e.scope+'.'+e.field
+      let value=e.value
+      if(s.pending){
+        check(s.pending.key===key,'先回答当前问题')
+        const parsed=parseReply(s.pending,e.choice??e.value)
+        if(e.choice!==undefined)check(parsed.choice===e.choice&&parsed.value===e.value,'选项与答案不符')
+        value=parsed.value
+      }
       const entry=s.sessions[e.scope]??={answers:{},questions:[]}
       const q=entry.questions?.find(q=>q.key===key)
       const old=entry.answers[e.field]
       check(q||old||missing(s,e.scope).some(x=>x.key===key),'未知问题')
-      check(!old||old!==e.value&&text(e.reason),'重复确认或缺少变更原因')
-      entry.answers[e.field]=e.value
+      check(!old||old!==value&&text(e.reason),'重复确认或缺少变更原因')
+      entry.answers[e.field]=value
       if(old||!e.scope.startsWith('task:'))s.requirementRevision=s.revision+1
-      if(q)q.answer=e.value
-      s.answers[key]=e.value
+      if(q)q.answer=value
+      s.answers[key]=value
       if(s.pending?.key===key)delete s.pending
       if(old||s.tasks.some(x=>x.status==='已完成'&&sessions(x).includes(e.scope)))decision.affected=invalidate(s,e.scope)
       break

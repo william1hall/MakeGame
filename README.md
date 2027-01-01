@@ -116,6 +116,8 @@ $skill-installer install https://github.com/william1hall/MakeGame/tree/main/make
 
 ## 第一次使用
 
+**1.2.0 支持原生问题卡片优先。** 每次只问一题。Codex Plan、Antigravity Grill Me 或其他会话提供原生卡片时，直接点选。当前会话无法调用卡片时，回复 A、B、C 或自由输入即可，无需手动切换模式。切换为文字时保留原有选项顺序。具体界面由宿主提供。
+
 安装后重新打开工具或新建会话，在技能列表中查找 `make-game`。下面的 `$make-game` 是 Codex 的调用方式。其他工具可使用各自的技能选择器，或直接说「请使用 make-game 技能」再描述需求。若工具找不到技能，先检查其实际加载目录。能安装技能不代表宿主已支持自动派单或身份核验。
 
 **从零立项**

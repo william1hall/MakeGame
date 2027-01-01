@@ -35,9 +35,10 @@ function makeGameGuard(state,event,context,childCheck=false){
   if(state.skill&&state.skill!==context.skill)fail('技能要求与加载版本不符')
   if(!text(state.owner)||context.owner!==state.owner)fail('当前工具非主持方')
   if(!Number.isInteger(state.revision)||event.revision!==state.revision)fail('状态版本不一致')
-  if(state.format!==1||context.skill!=='1.1.0'||(state.pin&&context.skill!==state.pin))fail('版本不兼容')
+  if(state.format!==1||context.skill!=='1.2.0'||(state.pin&&context.skill!==state.pin))fail('版本不兼容')
   if(context.clean!==true)fail('文件变化尚未核对')
   if(action==='ask'){
+    if(state.stop)fail('全局暂停')
     if(state.pending)fail('上一题尚未回答')
     if(event.scope){
       const session=state.sessions?.[event.scope]
@@ -48,6 +49,7 @@ function makeGameGuard(state,event,context,childCheck=false){
     if(!text(event.impact)||!text(event.key)||!list(state.requirements).includes(event.requirement))fail('动态问题须关联需求和影响')
     if(Object.hasOwn(state.answers||{},event.key))fail('已有答案')
   }
+  if(action==='answer'&&state.pending&&state.pending.key!==event.scope+'.'+event.field)fail('先回答当前问题')
   const leaderOnly=['block','cancel','ask','answer','note','ack','record','handoff','transfer','approve','migrate','rule','release','merge','complete','resume','start','plan']
   if(!text(context.actor)||leaderOnly.includes(action)&&context.actor!==state.lead)fail('角色不符')
   if(['cancel','answer','approve','migrate','rule','resume'].includes(action)&&!confirmed(event,context))fail('缺少人工确认')

@@ -1,5 +1,7 @@
 // Public integration point. Keep the host verifier private from agent-supplied events.
 import {project} from './project.mjs'
+import {present} from './interaction.mjs'
+export {prepareQuestion,parseReply,asyncReply,answerEvent,questionText,present} from './interaction.mjs'
 import {board} from './reviews.mjs'
 export {board,checklist,roles,reviewGaps} from './reviews.mjs'
 export {risks} from './risk.mjs'
@@ -77,7 +79,27 @@ export function studio(root,verify,harness){
     }
     return {out,waiting:queue}
   }
-  return Object.freeze({review,submit,dispatch})
+  // Reading state never sends a card. Resume explicitly when the original card is gone.
+  const active=new Set()
+  async function ask(event,{resume=false,textOnly=false}={}){
+    let {state,clean}=p.status()
+    if(!clean||state.stop)throw Error('先核对版本或暂停状态')
+    if(state.pending){
+      if(event&&event.key!==state.pending.key)throw Error('上一题尚未回答')
+      if(!resume&&!textOnly)return {kind:'waiting',key:state.pending.key}
+    }else{
+      if(!event)throw Error('没有待答问题')
+      const r=await submit({...event,action:'ask'})
+      if(!r.allow)return r
+      state=r.state
+    }
+    const q=state.pending
+    if(active.has(q.key))return {kind:'waiting',key:q.key}
+    active.add(q.key)
+    try{return await present(q,{...harness,askCard:harness?.askCard?.bind(harness),textOnly:textOnly||harness?.textOnly})}
+    finally{active.delete(q.key)}
+  }
+  return Object.freeze({review,submit,dispatch,ask})
 }
 export {designDraft,auditDesign,auditMap} from './design.mjs'
 export {taskCSV,verificationMatrix,verificationCSV,auditCases,compareState} from './quality.mjs'

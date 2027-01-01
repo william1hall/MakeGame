@@ -12,7 +12,7 @@ export function mockReview(state,nodes,build='demo'){
 export function example(){
   const files=['src/route.mjs']
   const sample={
-    state:{skill:'1.1.0',format:1,revision:1,owner:'demo',lead:'main',game:'0.1',requirements:['R01'],
+    state:{skill:'1.2.0',format:1,revision:1,owner:'demo',lead:'main',game:'0.1',requirements:['R01'],
       next:'测试消耗最后一点燃料后能否抵达灯塔',answers:{platform:'浏览器'},
       sessions:{
         project:{answers:{experience:'在有限燃料内选航线',loop:'选路、耗油、抵达或返航、重试',platform:'浏览器',limits:'单机占位图',scope:'一个岔路口',proof:'两条路线的结局不同'}},
@@ -22,7 +22,7 @@ export function example(){
       tasks:[{id:'T01',title:'航线燃料结算',milestone:'M1',status:'待开始',requirements:['R01'],systems:['S01'],acceptance:['A01'],deps:[],files,outputs:files,manual:false}],
       grants:[{ids:['T01'],actions:['start','write','merge','complete','release'],files,userRef:'fixture-grant'}]},
     event:{action:'start',id:'T01',revision:1},
-    context:{owner:'demo',skill:'1.1.0',actor:'main',clean:true,time:'2026-12-31T00:00:00Z',verifiedUserRefs:['fixture-grant']}
+    context:{owner:'demo',skill:'1.2.0',actor:'main',clean:true,time:'2026-12-31T00:00:00Z',verifiedUserRefs:['fixture-grant']}
   }
   sample.state.revision=0
   mockReview(sample.state,['interview','concept','design'])
