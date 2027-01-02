@@ -1,6 +1,6 @@
 # 从想法到可验收任务
 
-已建档项目调用 review() 自动生成草稿、缺口和当前验收视图。复核填写后的分案使用 review({design})，旧版草稿会标记版本差异。分案缺口用于提示，不会自动改变正式状态。全部函数从 [studio.mjs](../scripts/studio.mjs) 导入。生成结果是可编辑草稿，用户决定、验收记录和执行授权分别保存。具体接口见 [规则与宿主接入](rules.md)。
+日常先调用 context()，仅需完整分案时用 review() 生成草稿、缺口和当前验收视图。复核填写后的分案使用 review({design})，旧版草稿会标记版本差异。分案缺口用于提示，不会自动改变正式状态。全部函数从 [studio.mjs](../scripts/studio.mjs) 导入。生成结果是可编辑草稿，用户决定、验收记录和执行授权分别保存。具体接口见 [规则与宿主接入](rules.md)。
 
 ## 立项与系统
 
@@ -26,7 +26,7 @@
 
 ## 制作方向与成品检查
 
-review() 返回 direction。只读咨询可直接调用 direction(project)。使用已知 genre、loop、experience、scope、platform。可用 primary 指定主要玩法类型、tone 指定气质、input 指定输入。routes 按 mechanics、visual、interaction、story 指定类型名，直接传同名文本则指定具体设计。story 为 false 或“关闭”时省略剧情。匹配依靠关键词，排除项、混合题材与反讽需人工核实。通用回退先做无装饰原型。basis 标出各维度来源，probe 用于设计验证。建议均不得覆盖确认记录或自动新增系统。
+需要方向时定向读取 review().direction。只读咨询可直接调用 direction(project)。使用已知 genre、loop、experience、scope、platform。可用 primary 指定主要玩法类型、tone 指定气质、input 指定输入。routes 按 mechanics、visual、interaction、story 指定类型名，直接传同名文本则指定具体设计。story 为 false 或“关闭”时省略剧情。匹配依靠关键词，排除项、混合题材与反讽需人工核实。通用回退先做无装饰原型。basis 标出各维度来源，probe 用于设计验证。建议均不得覆盖确认记录或自动新增系统。
 
 需要产品建议时传 review({craft:{project,features,budget}})，已保存的同名访谈答案优先。只读时也可用 craftPlan(project,features,budget)。临时参数不写入状态，只有正式访谈答案会随阶段派单提供。没有脚本时按相同优先级，先看主要操作和目标设备，再选视觉气质与叙事强度，手工比对相应参考文件。
 

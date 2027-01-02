@@ -16,6 +16,7 @@ function setup(){
     return r.job
   }
   x.request=(roles=[],to=null)=>{
+    x.s.results=x.s.tasks.filter(t=>t.status==='已完成').map(t=>({task:t.id,id:'A01',build:x.c.build,status:'通过',actual:'已测',proof:'proof',revision:x.s.revision}))
     const e={action:'requestStage',from:'M1',to,ids:x.s.tasks.filter(t=>t.milestone==='M1').map(t=>t.id),roles,revision:x.s.revision,id:'T01',userRef:'fixture-grant',build:x.c.build}
     x.go(e.action,e,{confirmation:{...e,role:'user',ref:e.userRef}})
   }
@@ -46,6 +47,7 @@ test('文案快照回放：50 与 100 的冲突阻断交付，原作者修订，
   assert.equal(x.s.tasks[0].status,'执行中')
   x.go('write',{files:['src/route.mjs']},{pathsVerified:true})
   x.c.build='reward-v3'
+  x.s.results=[{task:'T01',id:'A01',build:x.c.build,status:'通过',actual:'已测',proof:'proof',revision:x.s.revision+1}]
   x.s.tasks[0].status='已完成';delete x.s.tasks[0].invalidated
   const k=x.open(['文案'],{parent:j.key,proof:'proof'})
   assert.equal(k.key,'J7')
@@ -79,7 +81,7 @@ test('依赖、版本、暂停和只读检查',()=>{
   x.s.tasks[0].pause=false
   x.c.build='new'
   assert.throws(()=>x.pass(j),/过期/)
-  assert.throws(()=>x.open(['stage']),/专项/)
+  assert.throws(()=>x.open(['stage']),/证据/)
 })
 test('最终总审记录阻断结论，禁止复用旧审查者',()=>{
   const x=setup()
@@ -251,4 +253,35 @@ test('旧记录的下一阶段已完成时，确认和总审后仍可继续',()=
   x.pass(x.open(['stage']))
   assert.equal(board(x.s,x.c.build).stage.from,'M2')
   assert.equal(x.s.crossings.length,1)
+})
+
+test('修正程序后文案审查可复用，总审拿到两项结论和全部任务',()=>{
+  const x=setup(),a=x.s.tasks[0]
+  a.important=false
+  a.reviewRoles=['程序']
+  const b={...a,id:'T02',files:['story.txt'],outputs:['story.txt'],reviewRoles:['文案']}
+  x.s.tasks.push(b)
+  x.s.tasks.push({...a,id:'T03',milestone:'M2',status:'待开始'})
+  x.s.releaseIds=['T01','T02','T03']
+  x.s.build=x.c.build
+  x.request(['文案','程序'],'M2')
+  x.s.tasks[1].accepted={build:x.c.build}
+  const j=x.open(['文案'],{id:'T02'})
+  assert.deepEqual(j.files,['story.txt'])
+  x.go('reportReview',{id:'T02',job:j.key,results:[{node:'文案',pass:true,summary:'通过',proof:'proof',findings:[]}]},{reviewReceipt:x.receipt(j,'writer2')})
+  const k=x.open(['程序'])
+  assert.deepEqual(k.files,['src/route.mjs'])
+  x.fail(k)
+  x.go('revise',{issue:'bug',reason:'小修复'})
+  x.go('write',{files:a.files},{pathsVerified:true})
+  x.c.build=x.s.build='new'
+  x.go('record',{},{result:{task:'T01',id:'A01',build:'new',proof:'proof',actual:'验证修正',status:'通过'}})
+  x.go('complete',{},{present:a.files,results:x.s.results})
+  assert.equal(board(x.s,'new').stage.gaps.includes('文案'),false)
+  x.pass(x.open(['程序'],{parent:k.key,proof:'proof'}))
+  const final=x.open(['stage'])
+  assert.equal(final.summaries.length,2)
+  assert.deepEqual(final.tasks,['T01','T02'])
+  x.pass(final,'overall')
+  assert.deepEqual(board(x.s,'new').stage.gaps,[])
 })

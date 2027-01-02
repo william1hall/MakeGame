@@ -1,3 +1,11 @@
+import {scheduler} from './knowledge.mjs'
+export {authority,resolve} from './authority.mjs'
+import {contextView,packet,receipt} from './context.mjs'
+import {decisions,positionStatus,projectBrief} from './position.mjs'
+import {prepareQuestion} from './interaction.mjs'
+export {contextView} from './context.mjs'
+export {positioning,decisions,positionStatus} from './position.mjs'
+export {version,schema,rulesVersion} from './version.mjs'
 import {attachEvidence,craftPlan} from './craft.mjs'
 export {direction} from './direction.mjs'
 export {craftPlan,scopePlan,compareChoices,auditUI,auditStory,auditRun} from './craft.mjs'
@@ -5,7 +13,7 @@ export {craftPlan,scopePlan,compareChoices,auditUI,auditStory,auditRun} from './
 import {project} from './project.mjs'
 import {present} from './interaction.mjs'
 export {prepareQuestion,parseReply,asyncReply,answerEvent,questionText,present} from './interaction.mjs'
-import {board} from './reviews.mjs'
+import {board,stageStatus,specialty} from './reviews.mjs'
 export {board,checklist,roles,reviewGaps} from './reviews.mjs'
 export {risks} from './risk.mjs'
 import {designDraft,auditDesign} from './design.mjs'
@@ -19,7 +27,37 @@ export {transition,create} from './engine.mjs'
 export {default as guard} from './guard.mjs'
 
 export function studio(root,verify,harness){
-  const p=project(root)
+  const p=project(root),load=scheduler()
+  function knowledge(options){
+    const {state,compatible}=p.status({fast:true})
+    if(!compatible)throw Error('先核对版本')
+    return load(state,options)
+  }
+  function context(options={}){
+    if(options.level===4)return review(options)
+    const {state,build,changes,compatible,clean,locked,stale}=p.status({fast:true})
+    const status={compatible,clean,locked,stale,changed:changes.length}
+    if(!compatible)return {...status,skill:state.skill,pin:state.pin}
+    return {...status,...contextView(state,build,options)}
+  }
+  async function act(event,changes){return receipt(await submit(event,changes))}
+  function pitch(){
+    const {state,compatible}=p.status({fast:true})
+    if(!compatible)throw Error('先核对版本')
+    return {status:positionStatus(state),revision:state.revision,proposal:state.position?.revision,
+      report:state.position?.report,decision:state.position?.decision}
+  }
+  let asked
+  async function askPosition({resume=false,textOnly=false}={}){
+    const {state,clean}=p.status({fast:true})
+    if(!clean||state.stop||state.pending)throw Error('先处理暂停、已登记问题或文件差异')
+    const info={status:positionStatus(state),proposal:state.position?.revision}
+    if(info.status!=='待判断')throw Error('没有待判断的定位单')
+    if(asked===info.proposal&&!resume&&!textOnly)return {kind:'waiting',proposal:info.proposal}
+    asked=info.proposal
+    const q=prepareQuestion({key:'position.'+info.proposal,question:'你希望怎样处理这份游戏定位方案？',options:decisions})
+    return {...await present(q,{...harness,textOnly:textOnly||harness?.textOnly,askCard:harness?.askCard?.bind(harness)}),proposal:info.proposal}
+  }
   function review({design,spatial=false,craft}={}){
     const {state,changes,clean,compatible,stale,locked,build}=p.status()
     const status={name:state.name,revision:state.revision,owner:state.owner,next:state.next,
@@ -34,7 +72,7 @@ export function studio(root,verify,harness){
       designReport.errors.push('分案与当前项目或版本不匹配')
       designReport.ok=false
     }
-    const brief={...craft?.project,...state.sessions?.project?.answers}
+    const brief=projectBrief(state,craft?.project)
     const verification=verificationMatrix(state,build)
     const plan=craftPlan(brief,craft?.features,craft?.budget)
     const production=craft?attachEvidence(plan,craft.bindings??[],verification):null
@@ -77,7 +115,7 @@ export function studio(root,verify,harness){
         batch.push({key:req.key,job:opened.job})
       }
       if(!batch.length)break
-      const results=await Promise.allSettled(batch.map(({job})=>Promise.resolve().then(()=>harness.run(structuredClone(job)))))
+      const results=await Promise.allSettled(batch.map(({job})=>Promise.resolve().then(()=>harness.run(structuredClone(packet(job))))))
       for(const [index,{key,job}] of batch.entries()){
         const result=results[index]
         if(result.status==='rejected'){out.push({key,job:job.key,ok:false,error:String(result.reason)});continue}
@@ -108,15 +146,31 @@ export function studio(root,verify,harness){
     finally{active.delete(q.key)}
   }
   async function reviewStage(){
-    const b=review().reviews?.stage
+    const {state,build,clean}=p.status()
+    if(!clean)throw Error('先核对项目变更')
+    const b=stageStatus(state,build)
     if(!b?.request||!b.ready)throw Error('先完成任务并由用户确认转段或交付')
     const id=b.ids[0]
-    const requests=b.request.roles.filter(k=>b.gaps.includes(k)).map(key=>({key,id,stage:true,nodes:[key]}))
+    const group=state.tasks.filter(t=>b.ids.includes(t.id))
+    const requests=b.request.roles.filter(k=>b.gaps.includes(k)).map(key=>({key,id:specialty(group,key)[0].id,stage:true,nodes:[key]}))
     if(b.gaps.includes('stage'))requests.push({key:'stage',id,nodes:['stage'],after:requests.map(r=>r.key)})
     return dispatch(requests)
   }
-  return Object.freeze({review,submit,dispatch,reviewStage,ask})
+  async function creators({taskId,project={},...options}={}){
+    const {state,compatible}=p.status({fast:true})
+    if(!compatible)throw Error('先核对技能版本')
+    if(taskId!==undefined){
+      const t=state.tasks.find(t=>t.id===taskId&&t.status!=='取消')
+      if(!t)throw Error('未知或已取消任务')
+      options.task??=t.title
+    }
+    const {creatorMethods}=await import('./creators.mjs')
+    return creatorMethods(projectBrief(state,project),options)
+  }
+  return Object.freeze({knowledge,context,act,pitch,askPosition,review,submit,dispatch,reviewStage,ask,creators})
 }
 export {designDraft,auditDesign,auditMap} from './design.mjs'
 export {taskCSV,verificationMatrix,verificationCSV,auditCases,compareState} from './quality.mjs'
 
+
+export {simulate,probe,diagnose,engineProbe} from './practice.mjs'

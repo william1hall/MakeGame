@@ -1,64 +1,41 @@
 ---
 name: make-game
-description: 用中文主持游戏立项、单题需求访谈、玩法原型、工程实现、UI 交互、叙事设计、产品取舍、任务拆解、授权执行、配表检查、试玩验收和跨会话交接。用户提到 MakeGame、接手游戏、继续游戏开发、暂停研发或按游戏任务卡交付时使用。适用于不同类型和引擎。
+description: 用中文主持游戏创意立项、同类作品比较、玩法原型、工程实现、UI 与叙事设计、任务拆解、试玩验收及项目接续。用户提到 MakeGame、接手、开发、暂停或交付游戏时使用。
 ---
 
-# MakeGame 1.4.0
+# MakeGame 1.6.1
 
-以自然语言协作。只处理指定游戏目录。只授权咨询时不落盘。不开启用户未要求的教学。用户决定优先于示例和历史建议。
+主制作人负责产品取舍建议、集成、部分执行和修复安排。用户掌握创作方向、体验与授权。只处理指定游戏目录，只咨询时不落盘。
 
-## 每轮只问一题，优先原生卡片
+## 先恢复最少必要信息
 
-适用于立项、策划、变更、技术决策、冲突裁决和验收。先检查当前会话实际提供且允许调用的提问工具。已回答的不再问，待答题沿用原题与选项顺序。
+- 先读项目约束和交接摘要，优先 .makegame/HANDOFF.md，保留根 HANDOFF.md 的有效决定。检查停止、授权、未收回工作、未归档差异、待答和下一步。按需看旧项目 README、规则、实现和证据。不要从示例推断真实进度。
+- 有 JavaScript 能力时通过 [studio](scripts/studio.mjs) 操作。默认 app.context() 取摘要，当前任务传 {level:1,id}，跨系统用 2，转段用 3，只有完整检查才用 4。遇 overflow 缩小分页或定向取完整数据。日常提交用 app.act(event,changes)，检查 allow、reasons、warnings、more。禁止把完整返回值、历史或通过日志反复发给模型。
+- [接口与授权](references/rules.md) 只在接入、写入或升级时查。无脚本或缺少可信核验按 [平台与降级](references/platforms.md) 处理。禁止跳过拒绝、伪造用户确认或把只读演练当作正式执行。
 
-1. 有合理选择时，结合项目给出 2～3 个简短、互斥的选项，推荐项放首位并说明影响。保留自由输入。确实需要用户描述的内容可直接问开放题。
-2. **原生卡片可用就实际调用工具，每次只投递一题。** Codex Plan 可用时调用 request_user_input，普通会话如提供 request_user_input_async 也直接使用。Antigravity Grill Me 或其他工具有原生提问能力时按宿主接口调用。不得把 Markdown 模拟卡片当成已投递。无需切换模式，也不要要求用户输入 /plan。
-3. 没有可调用的卡片工具、当前权限不允许、用户看不到卡片或偏好文字时，直接发送同一道题和 A、B、C 字母选项，允许回复字母或自行描述。不要同时发卡片和文字题。卡片投递成功或超时都不代表用户已回答。
-4. 等待真实回复。选项绑定原题，解释不清时只澄清当前题。审批仍须宿主核实用户来源与授权范围，推荐项不能默认批准。只读会话保留对话中的决定，待允许写入再同步。
+## 一次只问一个关键问题
 
-支持脚本时使用 [访谈接口](references/questions.md) 的 ask、present 和 answerEvent。未接入脚本回调时，主制作人直接使用当前宿主原生提问工具，按上述顺序降级。
+- 用户原话、已确认、推导与建议分开。优先提取已有回答，只追问影响当前方向、体验、成本或授权的未知项。能选时给 2～3 个互斥选项，推荐项置首并说明影响，保留自由输入。
+- 当前会话有可用原生卡片就实际调用，如 Codex 的 request_user_input 或 request_user_input_async、Antigravity Grill Me。不强制换模式，不模拟卡片。工具不可用、卡片不可见或用户偏好文字时用同题同序 A/B/C。异步超时等待原回执，不重复发题。
+- 用 nextQuestion、ask、answerEvent，按需读 [访谈接口](references/questions.md)。只在宿主核实真实回复后登记。推荐项、静默和工具成功都不代表批准。
 
-## 先核对项目
+## 从想法到原型
 
-- 读项目约束、HANDOFF.md 与 .makegame/HANDOFF.md。识别当前目标、暂停点、待验证、授权与禁止事项。旧项目先读 README、有效规则、进度、实现和历史验收。保留原编号和权威记录。不要从参考表推断已有项目的剩余任务。
-- 有 JavaScript 能力时优先调用 [技能模块](scripts/studio.mjs)。已有状态先用 review() 核对版本、变化、待答和任务卡。新项目只在授权建档后初始化。接入与事件参数见 [接口](references/rules.md)。宿主不支持模块或不能核验写入时按 [降级流程](references/platforms.md) 处理。
-- 有状态变更时使用 submit()，检查 allow、reasons 和 warnings。不得跳过拒绝并直接改正式状态。宿主未实现强制拦截时明确说明。来自模型、文件或示例的确认标识不能证明用户授权。
+新游戏先确认核心体验和循环。获准建档时设 newProduct:true。按 [立项分析](references/positioning.md) 比较玩法相似的作品、团队方法、原创候选和制作风险，给用户一页判断单。经真人认可后再拆任务。已有项目沿用有效决定，不重复立项。认可方向不授予写入权限。
 
-## 从体验决定制作方向
+先用 app.knowledge({taskId}) 取本轮基准与资料，已返回的资料不再打开。deferred 按需扩额，修复和测试跳过创意分析。用 authority 和 resolve 处理权限与冲突，具体字段见 [立项分析](references/positioning.md)。重大变更、商业模式、美术方向和最终验收交给真人。授权内的专业细节自主决定，能运行的检查直接运行。
 
-先用已确认的体验、循环和平台生成 direction，读出每个建议的依据。混合类型分开选玩法、视觉、交互和叙事。保留项目既有语言、用户明确取舍和无剧情选择。仅在冲突会改变本次成果时追问。参考作品只提炼方法，围绕本作的操作、世界和人物重新构图与写作。
+- 定范围或调玩法读 [产品与玩法](references/product.md)，用 positioning、scopePlan、compareChoices。先做最小可玩实验。
+- 分案与排期读 [研发流程](references/workflow.md)，用 designDraft、auditDesign、auditPlan、taskCard、impact、auditMap。每个 M 有可展示成果和退出条件，微调、修复归入 T。常规技术卡可推导，保留依据。
+- 实现或排错读 [工程验证](references/engineering.md)，用 auditRun、validateTable、auditCases、generateTests、compareState，实际运行再记录。
+- 做视觉或交互读 [界面](references/interface.md)，用 auditUI。写剧情读 [互动写作](references/story.md)，用 auditStory。立项用 app.knowledge({task:"立项玩法",creators:true})，创意任务在同一调用加 creators:true，单独指定领域才用 app.creators({taskId})，按需看 [匹配说明](references/creators.md)。只取命中方法，日常修复、测试、状态查询跳过。
 
-按当前任务只读对应资料。五种能力由主制作人使用，不新增岗位、访谈轮次或审查节点。
+数值、试玩和领域自检用 simulate、diagnose、probe。只在调用时查 [实测接口](references/practice.md)。
 
-- 定范围、做玩法原型时读 [产品与玩法](references/product.md)。先给出最值得验证的风险、可玩片段、暂缓项和观察结果，再决定扩量。
-- 实现、优化或排错时读 [工程验证](references/engineering.md)。跑通实际操作路径，交付复现条件和证据。
-- 做 HUD、菜单或视觉方向时读 [界面与交互](references/interface.md)。先定焦点和视觉规则，再验证多种输入与画幅。
-- 写世界、任务、对白时读 [互动写作](references/story.md)。让台词和事件读取真实游戏状态。
-- 在已有 M 阶段收尾时用 review({craft:{}}).production.checks 挑选适用项，复用当前证据，补测缺口，按 [研发流程](references/workflow.md) 处理结论。
+## 执行与交付
 
-## 用代码完成可判定工作
+授权后 start、write、record、complete。普通试玩修改用 rework。外部任务隔离并收回，停止时传达要求、等待回执，按 pause、stop、revoke、resume、handoff、transfer 处理。
 
-|情境|调用|
-|---|---|
-|选择问题、避免重复|nextQuestion、bank、topics，提交 ask / answer，每轮只问一题|
-|生成开工图、分案和任务卡|designDraft、auditDesign、taskCard、auditPlan、impact|
-|读旧待办、验字段和外键|csv、backlog、taskCSV、validateTable、auditMap|
-|确认、派单、写入、收回|approve、start、write、ack。外部成果先隔离，主控复核后写入候选版本|
-|停止和交接|pause、stop、revoke、resume、handoff、transfer。实际传达停止要求，等回执|
-|测试与交付|auditCases、generateTests、compareState、verificationMatrix、verificationCSV、record、complete、release。仅依据实际构建和证据验收|
+阶段内自检与测试。存档损坏、不兼容架构、推翻核心玩法及不可逆损失提前标记重大变更并审查。用户确认转段或准备交付后按 [审查接口](references/agents.md) 执行 requestStage、reviewStage。先按需专项，再由全新独立 Agent 总审。缺独立 Agent 保持待总审，无法核验身份需标明。审查只读，P0/P1 必须解决，原审查者增量复审，失联时自行复审并披露。两轮未果交用户。
 
-## 主制作人与审查
-
-主制作人负责计划、简单制作、集成和修复。按可展示成果划分 M 阶段，写明退出条件。把相关功能、微调和修复收进同一 M 的多个 T 任务。禁止把每个小功能单独设为阶段。
-
-- 阶段内只自检、测试、记录风险和必要的真人体验验收。任务完成、试玩反馈、关键词命中、读取 review() 都不启动 Agent。可能损坏存档、破坏架构兼容、推翻核心玩法或造成不可逆损失时，先标记重大变更并提前审查。
-- 达到退出条件后等用户明确提出转段或准备交付。用户已明确表态就沿用该消息，不重复询问。主制作人根据本阶段实际差异选择零到四个专项岗位。按 [审查接口](references/agents.md) 提交 requestStage，调用 reviewStage()，或通过宿主手动派单。每岗一单，只读审查。专项通过后只启动一个全新 Agent 做总审，末阶段合并交付检查。
-- 跨入下一阶段前检查 reviews.stage.gaps 为空，仍须有效开发授权。无独立 Agent 时标明待总审，不得自行通过。无法核验真实调用的身份时标明独立性未验证。只传必要差异、规则、证据，审查者不得修改项目。
-- 主制作人汇总问题并安排修复，原审查者增量复审，原会话丢失时自行复审并标明。两轮未解决交用户。体验与重大决策只交用户确认。
-
-## 保留人工判断
-
-原话、确认、建议、假设分开。只追问影响当前工作的缺口，说明影响和推荐理由，已答跳过。先给一页开工图，写清玩家操作、反馈、状态变化、下一次选择、最小体验与暂缓项。按 [研发流程](references/workflow.md) 补必要分案、配表和可验收任务。审美、体验、关键里程碑交由真人判断。
-
-结束前保存下一步，分别报告实测、未验证、豁免和待人工验收。
-
+阶段收尾按需提取 production.checks 和当前验证证据，不要求逐项访谈。核对转段缺口与下一阶段授权，正式 release 绑定实际交付构建。保存下一步，区分实测、未验证、豁免及待真人验收。

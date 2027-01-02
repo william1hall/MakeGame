@@ -1,3 +1,4 @@
+import {version} from './version.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -183,7 +184,7 @@ test('旧版必须经人工批准迁移，备份保留且不继承虚构通过�
   assert.throws(()=>p.migrate(e,host))
   const backup=p.migrate(e,{...host,verifiedUserRefs:['upgrade'],confirmation:{...e,ref:'upgrade',role:'user'}})
   assert.equal(JSON.parse(fs.readFileSync(backup)).skill,'1.0.0')
-  assert.equal(p.status().state.skill,'1.4.0')
+  assert.equal(p.status().state.skill,version)
   assert.deepEqual(p.status().state.reviews,[])
 })
 test('完整接续、写入、验收、交付和索引重建',t=>{

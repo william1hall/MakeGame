@@ -1,3 +1,4 @@
+import {version,rulesVersion,compatible as supported,stamp} from './version.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
@@ -18,6 +19,19 @@ function atom(file,data){
   fs.renameSync(tmp,file)
 }
 function summary(s){
+  // Preserve the exact old summary for read-only 1.5 projects until their next commit.
+  if(s.rulesVersion){
+    const live=s.tasks.filter(t=>!['已完成','取消'].includes(t.status))
+    const issues=(s.issues||[]).filter(i=>i.status==='open'&&i.level<=1)
+    return ['# '+s.name,'记录 '+s.revision+' · 主持 '+s.owner+' · 技能 '+s.skill+' · 游戏 '+s.game,
+      '全局状态 '+(s.stop?'停止':s.dispatchPaused?'暂停派单':'正常'),'下一步 '+s.next,
+      s.pending?'待答 '+questionText(s.pending):'无待答访谈题',
+      '未完成 '+live.length+' · 阻断 '+issues.length+' · 待收回 '+s.tasks.filter(t=>t.waiting||t.worker).length,
+      ...live.sort((a,b)=>Number(b.status==='执行中')-Number(a.status==='执行中')).slice(0,5)
+        .map(t=>'- '+t.milestone+' '+t.id+' '+t.title+' / '+t.status+(t.pause?' 暂停':'')+(t.waiting?' 待收回':'')),
+      '摘要仅列前五项。用 context 核对进度与定位，执行前核对授权、暂停和当前证据。',
+      '[正式状态](state.json) · [历史](history/)',''].join('\n')
+  }
   return ['# '+s.name,'记录 '+s.revision+' · 主持 '+s.owner+' · 技能 '+s.skill+' · 游戏 '+s.game,
     '', '下一步 '+s.next,'全局状态 '+(s.stop?'停止':s.dispatchPaused?'暂停派单':'正常'),
     s.pending?'待答 '+questionText(s.pending):'无待答问题','',
@@ -38,7 +52,9 @@ export function project(root){
   function validate(){
     for(const f of [dir,file,handoff,history,lock])assert(!stat(f)?.isSymbolicLink(),'记录路径存在链接')
   }
-  function inspect(){
+  // Only advisory reads use file metadata. All commits and releases rehash content.
+  const cache=new Map()
+  function inspect(fast=false){
     const manifest=Object.create(null)
     function visit(d,prefix){
       for(const name of fs.readdirSync(d).sort()){
@@ -46,17 +62,22 @@ export function project(root){
         if(!safePath(key))continue
         const info=stat(f)
         if(info.isDirectory())visit(f,key+'/')
-        else if(info.isFile())manifest[key]=hash(fs.readFileSync(f))
+        else if(info.isFile()){
+          const fingerprint=[info.dev,info.ino,info.size,info.mtimeMs,info.ctimeMs].join('/')
+          const old=cache.get(key)
+          manifest[key]=fast&&old?.fingerprint===fingerprint?old.value:hash(fs.readFileSync(f))
+          cache.set(key,{fingerprint,value:manifest[key]})
+        }
       }
     }
     visit(root,'')
     return {manifest,build:hash(json(manifest))}
   }
-  function status(){
+  function status({fast=false}={}){
     validate()
-    const state=JSON.parse(read(file)), view=inspect()
+    const state=JSON.parse(read(file)), view=inspect(fast)
     const changes=[...new Set([...Object.keys(state.manifest||{}),...Object.keys(view.manifest)])].filter(k=>view.manifest[k]!==state.manifest?.[k])
-    const compatible=state.format===1&&state.skill==='1.4.0'&&(!state.pin||state.pin==='1.4.0')
+    const compatible=supported(state)
     const stale=!compatible||!stat(handoff)||read(handoff)!==summary(state)||state.build!==view.build
     return {state,...view,changes,compatible,stale,locked:!!stat(lock),clean:compatible&&!changes.length&&!stale}
   }
@@ -92,7 +113,7 @@ export function project(root){
       const reconcile=event.action==='note'&&event.reconcile===true
       if(reconcile)assert(host.reviewedBuild===build&&event.build===build&&text(event.text),'核对差异后提供当前构建与说明')
       const proofs=Array.isArray(host.verifiedProofs)?host.verifiedProofs:[]
-      const c={...host,time:new Date().toISOString(),skill:'1.4.0',clean:view.clean||reconcile,build,
+      const c={...host,time:new Date().toISOString(),skill:version,clean:view.clean||reconcile,build,
         present:Object.keys(manifest),results:s.results.filter(r=>r.build===build).map(r=>proofs.includes(r.proof)?r:{...r,status:'未验证'})}
       if(event.action==='record')assert(proofs.includes(host.result?.proof),'证据未核实')
       if(['write','merge'].includes(event.action)){
@@ -157,12 +178,13 @@ export function project(root){
       const {state:s,changes,build,manifest}=status()
       assert(event.action==='migrate'&&event.revision===s.revision&&event.build===build&&confirmed(event,host)&&
         host.owner===s.owner&&host.actor===s.lead&&text(event.reason)&&!changes.length,'迁移范围、影响说明或审批不符')
-      assert([0,1].includes(s.format)&&['1.0.0','1.1.0','1.2.0','1.3.0','1.4.0'].includes(s.skill)&&(!event.pin||event.pin==='1.4.0')&&!s.tasks.some(t=>t.worker||t.waiting),'未知迁移路径或外部工作未停止')
+      assert((s.rulesVersion===undefined||s.rulesVersion===rulesVersion)&&[0,1].includes(s.format)&&['1.0.0','1.1.0','1.2.0','1.3.0','1.4.0','1.5.0','1.6.0',version].includes(s.skill)&&(!event.pin||event.pin===version)&&!s.tasks.some(t=>t.worker||t.waiting),'未知迁移路径或外部工作未停止')
       const old=read(file),oldSummary=stat(handoff)&&read(handoff)
       const backup=path.join(dir,'backup-'+randomUUID()+'.json')
       fs.writeFileSync(backup,old,{flag:'wx'})
       try{
-        const n={...s,skill:'1.4.0',format:1,pin:event.pin||null,revision:s.revision+1,sessions:s.sessions||{},rules:s.rules||[],waivers:s.waivers||[],results:s.results||[]}
+        const n={...s,skill:version,format:1,pin:event.pin||null,revision:s.revision+1,sessions:s.sessions||{},rules:s.rules||[],waivers:s.waivers||[],results:s.results||[]}
+        stamp(n)
         if(n.pending&&!n.pending.options)n.pending.options=[]
         if(s.skill==='1.0.0'){
           n.reviews=[];n.issues=[]

@@ -1,7 +1,10 @@
+import {authority} from './authority.mjs'
+import {stamp,version,schema,rulesVersion} from './version.mjs'
+import {positionEvent,positionStatus} from './position.mjs'
 import {enterStage,order} from './milestones.mjs'
 import guard from './guard.mjs'
 import {prepareQuestion,parseReply} from './interaction.mjs'
-import {reviewActions,reviewEvent} from './reviews.mjs'
+import {reviewActions,reviewEvent,roles} from './reviews.mjs'
 import {risks} from './risk.mjs'
 import {defaults,confirmed as confirmedPlan} from './policy.mjs'
 import {auditPlan,id,impact,missing,sessions,text,unique,safePath} from './planning.mjs'
@@ -9,9 +12,9 @@ import {auditPlan,id,impact,missing,sessions,text,unique,safePath} from './plann
 const requireValue=(ok,msg)=>{if(!ok)throw Error(msg)}
 const copy=x=>JSON.parse(JSON.stringify(x))
 const run=['start','resume','write','merge','complete','release']
-export function create({name,owner,lead,game,requirements=[]}){
+export function create({name,owner,lead,game,requirements=[],newProduct=false}){
   requireValue([name,owner,lead,game].every(text)&&unique(requirements)&&requirements.every(id),'缺少项目基本信息或需求编号重复')
-  return {name,owner,lead,game,format:1,skill:'1.4.0',revision:0,requirements:[...requirements],
+  return {name,owner,lead,game,format:schema,skill:version,rulesVersion,...(newProduct?{baselineRequired:true}:{}),newProduct:!!newProduct,revision:0,requirements:[...requirements],
     tasks:[],grants:[],sessions:{},answers:{},rules:[],waivers:[],results:[],next:'确认核心循环与首版范围'}
 }
 function invalidate(s,scope){
@@ -61,7 +64,20 @@ function apply(s,e,c,decision){
     return
   }
   switch(action){
+    case 'redirect':
+      check(!s.pending&&text(e.reason)&&['已认可','已有项目'].includes(positionStatus(s))&&!s.tasks.some(x=>x.worker||x.waiting),'改向需确认原因并收回工作')
+      s.baselineRequired=true
+      s.newProduct=true
+      delete s.position
+      s.requirementRevision=s.revision+1
+      decision.affected=invalidate(s,'project')
+      break
+    case 'propose':
+    case 'position':
+      positionEvent(s,e)
+      break
     case 'plan':{
+      if(e.tasks?.length)check(['已有项目','已认可'].includes(positionStatus(s)),'先完成人工定位判断')
       s.planRevision=s.revision+1
       if(s.releaseIds&&e.releaseIds)check(confirmedPlan(e,c),'变更交付范围须确认')
       check(Array.isArray(e.tasks||[])&&Array.isArray(e.requirements||[]),'计划须为数组')
@@ -72,6 +88,22 @@ function apply(s,e,c,decision){
         s.tasks.push({id,title,milestone,systems,requirements,deps,files,outputs,acceptance,changes,
           status:'待开始',manual:x.manual!==false,important:!!x.important,authors:[],tags:x.tags||[],
           core:!!x.core,playable:!!x.playable,majorChange:!!x.majorChange||x.tags?.some(k=>['存档损坏风险','不兼容架构','推翻核心玩法','不可逆损失'].includes(k))===true})
+        if(x.domain!==undefined){
+          const task=s.tasks.at(-1)
+          check(authority(x.domain)!=='L1','用户决策不得作为自动任务')
+          task.domain=x.domain
+          if(!task.important&&!task.majorChange&&!changes?.length&&x.technical===undefined){
+            task.derived={basis:systems.join('、'),proof:acceptance.join('、')}
+          }
+        }
+        if(x.technical!==undefined){
+          check(x.manual===false&&!x.important&&!s.tasks.at(-1).majorChange&&!changes?.length&&text(x.technical?.proof)&&text(x.technical?.basis),'仅普通技术任务可派生，须注明验证方法及依据')
+          s.tasks.at(-1).technical={proof:x.technical.proof,basis:x.technical.basis}
+        }
+        if(x.reviewRoles!==undefined){
+          check(unique(x.reviewRoles)&&x.reviewRoles.length&&x.reviewRoles.every(k=>roles.includes(k)),'专项归属无效')
+          s.tasks.at(-1).reviewRoles=x.reviewRoles
+        }
         check(Array.isArray(x.tags||[])&&(x.tags||[]).every(text),'任务风险标签异常')
       }
       const keys=order(s)
@@ -172,6 +204,14 @@ function apply(s,e,c,decision){
       else if(t.status==='执行中'&&!t.worker)t.status='待验收'
       break
     }
+    case 'rework':
+      check(text(e.reason),'须说明返工原因')
+      check(!s.issues?.some(i=>i.tasks.includes(t.id)&&i.status==='open'&&i.level<=1),'审查返工请使用 revise')
+      decision.affected=invalidate(s,'task:'+t.id)
+      t.status='执行中'
+      t.rework={reason:e.reason,revision:s.revision+1}
+      delete s.stageRequest
+      break
     case 'write':
       t.authors=[...new Set([...(t.authors||[]),c.actor])]
       t.invalidAfter=s.revision+1
@@ -216,7 +256,7 @@ export function transition(state,event,context={}){
     s.rules??=[];s.waivers??=[];s.results??=[];s.answers??={};s.grants??=[]
     const decision=guard(s,e,c)
     if(!decision.allow||e.action==='read')return {...decision,state}
-    if(!decision.freeze)requireValue(s.format===1&&s.skill===c.skill,'技能版本不一致')
+    if(!decision.freeze)stamp(s)
     apply(s,e,c,decision)
     if(!decision.freeze){
       const report=auditPlan(s)

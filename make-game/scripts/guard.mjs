@@ -1,3 +1,5 @@
+import {version,compatible} from './version.mjs'
+import {positionStatus} from './position.mjs'
 import {text,missing,sessions,safePath,auditPlan} from './planning.mjs'
 import {evaluate,confirmed} from './policy.mjs'
 import {reviewActions,reviewGaps} from './reviews.mjs'
@@ -26,17 +28,18 @@ function makeGameGuard(state,event,context,childCheck=false){
   }
   if(action==='read')return {allow:true,reasons,warnings}
   if(['stop','pause','revoke'].includes(action))return {allow:true,freeze:true,reasons,warnings}
-  if(![...reviewActions,'plan','block','cancel','ask','answer','note','ack','record','handoff','start','write','merge','complete','release','resume','transfer','approve','migrate','rule'].includes(action))fail('未知操作')
+  if(![...reviewActions,'redirect','position','propose','rework','plan','block','cancel','ask','answer','note','ack','record','handoff','start','write','merge','complete','release','resume','transfer','approve','migrate','rule'].includes(action))fail('未知操作')
   if(reviewActions.includes(action)){
     if(context.actor!==state.lead)fail('仅主制作人登记审查')
     if(state.stop||state.dispatchPaused&&action==='openReview')fail('全局暂停')
   }
   if(!Number.isFinite(now))fail('时间不可用')
-  if(state.skill&&state.skill!==context.skill)fail('技能要求与加载版本不符')
+  if(['redirect','propose','position','rework'].includes(action)&&(state.stop||state.lead!==context.actor))fail('全局暂停或角色不符')
   if(!text(state.owner)||context.owner!==state.owner)fail('当前工具非主持方')
   if(!Number.isInteger(state.revision)||event.revision!==state.revision)fail('状态版本不一致')
-  if(state.format!==1||context.skill!=='1.4.0'||(state.pin&&context.skill!==state.pin))fail('版本不兼容')
+  if(!compatible(state)||context.skill!==version)fail('版本不兼容')
   if(context.clean!==true)fail('文件变化尚未核对')
+  if(action==='plan'&&state.baselineRequired&&event.tasks?.some(x=>x.majorChange||x.tags?.includes('推翻核心玩法'))&&!confirmed(event,context))fail('重大变更需用户确认')
   if(action==='ask'){
     if(state.stop)fail('全局暂停')
     if(state.pending)fail('上一题尚未回答')
@@ -52,9 +55,11 @@ function makeGameGuard(state,event,context,childCheck=false){
   if(action==='answer'&&state.pending&&state.pending.key!==event.scope+'.'+event.field)fail('先回答当前问题')
   const leaderOnly=['block','cancel','ask','answer','note','ack','record','handoff','transfer','approve','migrate','rule','release','merge','complete','resume','start','plan']
   if(!text(context.actor)||leaderOnly.includes(action)&&context.actor!==state.lead)fail('角色不符')
-  if(['cancel','answer','approve','migrate','rule','resume'].includes(action)&&!confirmed(event,context))fail('缺少人工确认')
+  if(['redirect','position','cancel','answer','approve','migrate','rule','resume'].includes(action)&&!confirmed(event,context))fail('缺少人工确认')
   if(['transfer','release','migrate'].includes(action)&&tasks.some(x=>x.waiting||x.worker))fail('尚有未交回工作')
-  const run=['start','write','merge','complete','release','resume'].includes(action)
+  if(['start','write','merge','complete','release','requestStage','openReview'].includes(action)&&!['已有项目','已认可'].includes(positionStatus(state)))fail('待人工判断游戏定位')
+  if(['start','write','merge','complete','release','requestStage','openReview'].includes(action)&&state.position?.status==='已认可'&&!verified(state.position.ref))fail('定位确认来源失效')
+  const run=['rework','start','write','merge','complete','release','resume'].includes(action)
   if(run){
     const report=auditPlan(state,{full:action==='release'})
     for(const msg of report.reasons)fail(msg)
@@ -85,15 +90,16 @@ function makeGameGuard(state,event,context,childCheck=false){
   }
   if(run&&t){
     if(action!=='resume'){
+      if(action==='rework'&&state.crossings?.some(x=>x.from===t.milestone))fail('历史阶段请登记新的修复任务')
       const phase=['write','start'].includes(action)?'start':action
       if((action==='release'||action==='start'&&state.stageRequest?.to===t.milestone)&&state.stageRequest&&!verified(state.stageRequest.ref))fail('转段确认来源失效')
       for(const gap of reviewGaps(state,t,phase,context.build))
         if(!(action==='write'&&gap==='P0/P1 未关闭'&&state.issues?.some(i=>i.ready&&i.tasks.includes(t.id))))fail('审查未完成 '+gap)
     }
-    const permitted={start:['待开始','待澄清'],write:['执行中'],merge:['执行中'],complete:['执行中','待验收'],release:['已完成'],resume:['执行中','待开始','待验收','阻塞']}
+    const permitted={rework:['待验收','已完成'],start:['待开始','待澄清'],write:['执行中'],merge:['执行中'],complete:['执行中','待验收'],release:['已完成'],resume:['执行中','待开始','待验收','阻塞']}
     if(!permitted[action].includes(t.status))fail('非法状态流转')
     if(t.waiting||t.pause&&action!=='resume'||t.worker&&['start','merge','complete','release'].includes(action))fail('暂停或外部任务未停止')
-    const grantIndex=list(state.grants).findIndex(x=>(!['write','merge'].includes(action)||list(event.files).every(f=>list(x.files).includes(f)))&&active(x)&&verified(x.userRef)&&list(x.ids).includes(t.id)&&list(x.actions).includes(action)&&(!x.special||x.owner===state.owner)&&(!x.once||x.operation===event.operation&&text(event.operation)))
+    const grantIndex=list(state.grants).findIndex(x=>(!['write','merge'].includes(action)||list(event.files).every(f=>list(x.files).includes(f)))&&active(x)&&verified(x.userRef)&&list(x.ids).includes(t.id)&&list(x.actions).includes(action==='rework'?'write':action)&&(action!=='rework'||!x.once&&list(x.files).some(f=>t.files.includes(f)))&&(!x.special||x.owner===state.owner)&&(!x.once||x.operation===event.operation&&text(event.operation)))
     matchedGrant=grantIndex
     const g=state.grants?.[grantIndex]
     if(!g)fail('缺少有效人工授权')

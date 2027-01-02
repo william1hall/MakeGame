@@ -5,10 +5,21 @@ export const id=v=>text(v)&&/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v)
 export const unique=v=>Array.isArray(v)&&new Set(v).size===v.length
 export const safePath=v=>text(v)&&v.split('/').every(k=>k&&!/[\x00-\x1f:\\*?"<>|]|[. ]$|^(?:aux|prn|nul|con|lpt\d|com\d)(?:\.|$)|^(?:\.makegame|\.git|\.agents|\.codex|node_modules)$/i.test(k))
 export const sessions=t=>['project',...t.systems.map(x=>'system:'+x),'task:'+t.id,...(t.changes||[]).map(x=>'change:'+x)]
+// Never insert derived technical fields into the user answer ledger.
+export function taskInputs(state,t){
+  const explicit=state.sessions?.['task:'+t.id]?.answers??{}
+  const source=t.derived??t.technical
+  if(!source||!t.derived&&t.manual!==false||t.important||t.majorChange||t.changes?.length)return explicit
+  const refs=t.systems.map(k=>state.sessions?.['system:'+k]?.answers?.rules).filter(text)
+  return {input:[source.basis,...refs].join(' / '),scope:t.title,boundary:t.files.join('、'),
+    deliverable:t.outputs.join('、'),proof:source.proof,...explicit}
+}
 export function missing(state,scope){
   const type=scope.split(':')[0], entry=state.sessions?.[scope]||{}
   if(!Object.hasOwn(bank,type))throw Error('无效访谈层级')
-  const items=Object.entries(bank[type]).filter(([field])=>!text(entry.answers?.[field]))
+  const task=type==='task'&&state.tasks.find(t=>'task:'+t.id===scope)
+  const answers=task?taskInputs(state,task):entry.answers
+  const items=Object.entries(bank[type]).filter(([field])=>!text(answers?.[field]))
     .map(([field,question])=>({scope,key:scope+'.'+field,field,question}))
   for(const q of entry.questions||[])if(q.critical&&!text(q.answer))items.push({...q,scope,question:q.text})
   return items
@@ -53,7 +64,7 @@ export function auditPlan(s,{full=false}={}){
   return {ok:!reasons.length,reasons,order:[...done]}
 }
 export function impact(s,scope){
-  const affected=new Set(s.tasks.filter(t=>sessions(t).includes(scope)||t.requirements.includes(scope)||t.files.includes(scope)).map(t=>t.id))
+  const affected=new Set(s.tasks.filter(t=>sessions(t).includes(scope)||t.requirements.includes(scope)||t.files.includes(scope)||t.outputs.includes(scope)).map(t=>t.id))
   let before
   do{
     before=affected.size
@@ -64,10 +75,12 @@ export function impact(s,scope){
 export function taskCard(s,id){
   const t=s.tasks.find(t=>t.id===id)
   if(!t)throw Error('未知任务')
-  const a=s.sessions?.['task:'+id]?.answers||{}
+  const a=taskInputs(s,t)
   const gaps=sessions(t).flatMap(k=>missing(s,k))
   const deps=t.deps.filter(d=>!s.tasks.some(x=>x.id===d&&x.status==='已完成'&&!x.invalidated))
-  return {id,title:t.title,requirements:t.requirements,systems:t.systems,acceptance:t.acceptance,
+  return {id,title:t.title,...(t.technical?{derivedFrom:t.technical.basis}:{}),requirements:t.requirements,systems:t.systems,acceptance:t.acceptance,
     result:a.deliverable,scope:a.scope,boundary:a.boundary,criteria:a.proof,verification:t.acceptance,
     input:a.input,files:t.files,outputs:t.outputs,gaps,deps,needsDecision:gaps.length>0||deps.length>0}
 }
+
+export const routine=t=>/修复|调试|排错|重构|打包|编译|bug|debug|fix\b|测试|微调|纠错|小改|改错字/i.test(t)

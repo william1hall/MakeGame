@@ -1,4 +1,4 @@
-import {id,taskCard,text,unique} from './planning.mjs'
+import {id,taskCard,taskInputs,text,unique} from './planning.mjs'
 
 const kinds=['正常','边界','失败','重复','恢复']
 const columns=['任务ID','里程碑','标题','类型','关联需求','关联系统','前置任务','优先级','期望结果',
@@ -28,7 +28,7 @@ export function verificationMatrix(state,build){
       // A failed record invalidates prior evidence in its own revision.
       (!t.invalidAfter||result.revision>t.invalidAfter||result.invalidates===true&&result.status==='失败'&&result.revision===t.invalidAfter)
     return {task:t.id,id:check,requirements:t.requirements.join(' '),build,
-      expected:state.sessions?.['task:'+t.id]?.answers?.proof??'',
+      expected:taskInputs(state,t).proof??'',
       status:current?result.status:'未验证',actual:current?result.actual:'',proof:current?result.proof:''}
   }))
 }

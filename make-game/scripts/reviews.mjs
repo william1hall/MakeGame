@@ -1,5 +1,6 @@
+import {projectBrief} from './position.mjs'
 import {direction} from './direction.mjs'
-import {boundary,requestStage,enterStage} from './milestones.mjs'
+import {boundary,requestStage,enterStage,stageEvidence} from './milestones.mjs'
 import {text,id,unique,missing,sessions} from './planning.mjs'
 import {confirmed} from './policy.mjs'
 import {risks,updateRules} from './risk.mjs'
@@ -29,7 +30,13 @@ function version(s,t,n,build){
   return JSON.stringify([...base,build,s.releaseIds,s.tasks.map(x=>[x.id,x.invalidAfter,x.externalRevision,risks(s,x)]),
     jobs(s).filter(j=>j.specialist&&j.status!=='withdrawn').map(j=>[j.key,j.status])])
 }
-const current=(s,j,build)=>j.stage?j.snapshot===snapshot(s,build):j.nodes.every(n=>j.versions[n]===version(s,s.tasks.find(t=>t.id===j.id),n,build))
+function roleSnapshot(s,b,role){
+  const tasks=specialty(s.tasks.filter(t=>b.ids.includes(t.id)),role)
+  return JSON.stringify([b.scope,b.request?.revision,tasks.map(t=>[t.id,t.invalidAfter,t.externalRevision,risks(s,t)])])
+}
+const current=(s,j,build)=>j.stage?(j.snapshot===snapshot(s,build)||
+  j.specialist&&j.status==='done'&&j.results.every(r=>r.pass)&&s.build===build&&text(build)&&
+  j.roleSnapshot===roleSnapshot(s,boundary(s),j.nodes[0])):j.nodes.every(n=>j.versions[n]===version(s,s.tasks.find(t=>t.id===j.id),n,build))
 function passed(s,t,n,build){
   const j=jobs(s).findLast(j=>j.nodes.includes(n)&&belongs(j,t)&&(n!=='change'||j.id===t.id)&&j.status!=='withdrawn'&&current(s,j,build))
   return j?.status==='done'&&j.results.some(r=>r.node===n&&r.pass)
@@ -39,18 +46,20 @@ function snapshot(s,build){
   return JSON.stringify([b.scope,b.request?.revision,build,s.tasks.filter(t=>b.ids.includes(t.id))
     .map(t=>[t.id,t.invalidAfter,t.externalRevision,risks(s,t)])])
 }
-function stageStatus(s,build){
+export function stageStatus(s,build){
   const b=boundary(s), gaps=[]
   if(!b.ready)gaps.push('阶段任务未完成')
+  const missingEvidence=b.ready?stageEvidence(s,b,build).gaps:[]
+  if(missingEvidence.length){b.ready=false;gaps.push('阶段证据缺失或过期')}
   if(!b.request)gaps.push('待用户确认转段或交付')
   const token=b.request&&snapshot(s,build)
-  const reviews=jobs(s).filter(j=>j.stage&&j.status!=='withdrawn'&&j.snapshot===token)
+  const reviews=jobs(s).filter(j=>j.stage&&j.status!=='withdrawn'&&(j.snapshot===token||j.specialist&&current(s,j,build)))
   for(const role of [...(b.request?.roles||[]),'stage']){
     const j=reviews.findLast(j=>j.nodes[0]===role)
     if(j?.status!=='done'||!j.results[0].pass)gaps.push(role)
   }
   if(issues(s).some(i=>blocking(i)&&i.tasks.some(k=>b.ids.includes(k))))gaps.push('P0/P1 未关闭')
-  return {...b,gaps}
+  return {...b,gaps,missingEvidence}
 }
 export function reviewGaps(s,t,action,build,b=stageStatus(s,build)){
   const gaps=[]
@@ -74,6 +83,19 @@ export function board(s,build){
     tasks:s.tasks.map(t=>({id:t.id,risks:risks(s,t),start:reviewGaps(s,t,'start',build,stage),
       complete:reviewGaps(s,t,'complete',build,stage),release:reviewGaps(s,t,'release',build,stage)}))}
 }
+// Keep unclassified tasks and direct dependencies. Explicit scopes never shrink the final review.
+export function specialty(group,role){
+  const own=group.filter(t=>{
+    if(t.majorChange||t.important)return true
+    if(t.reviewRoles)return t.reviewRoles.includes(role)
+    const label=[t.title,...(t.tags??[])].join(' ')
+    const matches=roles.filter((_,i)=>[/策划|玩法|数值|平衡|关卡|经济/,/架构|接口|契约|存档|迁移/,/程序|实现|性能|异常|算法|修复|测试/,/对白|剧情|文案|叙事|台词|世界观/][i].test(label))
+    return !matches.length||matches.includes(role)
+  })
+  if(!own.length)return group
+  const deps=new Set(own.flatMap(t=>t.deps))
+  return group.filter(t=>own.includes(t)||deps.has(t.id))
+}
 function open(s,t,e,c){
   const {nodes}=e
   require(unique(nodes)&&nodes.length&&nodes.every(n=>Object.hasOwn(checklist,n)),'审查节点无效或重复')
@@ -83,7 +105,10 @@ function open(s,t,e,c){
   const stage=nodes.includes('stage')||e.stage===true||!!jobs(s).find(j=>j.key===e.parent)?.stage
   const prior=e.parent&&jobs(s).find(j=>j.key===e.parent)
   if(stage){
-    require(boundaryInfo.request&&boundaryInfo.ready&&text(c.build),'尚未确认阶段或成果未就绪')
+    require(boundaryInfo.request&&boundaryInfo.ready&&text(c.build),'尚未确认阶段或成果未就绪，检查任务和证据')
+    require(c.verifiedUserRefs?.includes(boundaryInfo.request.ref),'转段确认来源失效')
+    require(boundaryInfo.request.build===c.build||s.issues.some(i=>i.ready&&i.tasks.some(id=>boundaryInfo.ids.includes(id)))||
+      jobs(s).some(j=>j.parent&&j.stage&&j.status==='done'&&current(s,j,c.build)),'构建变化须重新确认转段')
     require(nodes.length===1&&(specialist?boundaryInfo.request.roles.includes(nodes[0]):nodes[0]==='stage'),'未选择此专项或总审节点错误')
     require(boundaryInfo.gaps.includes(nodes[0])||prior,'该阶段已审查')
     if(!specialist)require(!s.tasks.some(x=>boundaryInfo.ids.includes(x.id)&&x.majorChange&&!jobs(s).some(j=>j.id===x.id&&j.results?.some(r=>r.node==='change'&&r.pass))),'重大变更未审查')
@@ -93,7 +118,8 @@ function open(s,t,e,c){
     require(t.majorChange&&nodes.length===1&&nodes[0]==='change','阶段内仅重大变更可提前总审，专项须等用户确认转段')
   }
   if(!stage&&!prior)require((t.milestone===boundaryInfo.from||t.milestone===boundaryInfo.to&&!boundaryInfo.gaps.length)&&!passed(s,t,'change',c.build),'变更不在当前阶段或已审查')
-  const group=stage?s.tasks.filter(x=>boundaryInfo.ids.includes(x.id)):prior?s.tasks.filter(x=>prior.tasks.includes(x.id)):[t]
+  let group=stage?s.tasks.filter(x=>boundaryInfo.ids.includes(x.id)):prior?s.tasks.filter(x=>prior.tasks.includes(x.id)):[t]
+  if(stage&&specialist)group=specialty(group,nodes[0])
   require(group.includes(t)&&group.every(x=>!x.pause&&!x.worker&&!x.waiting),'任务暂停、未收回或不在范围')
   if(doc){
     require(!s.pending&&!missing(s,'project').length,'项目访谈未完成')
@@ -114,15 +140,20 @@ function open(s,t,e,c){
     require(text(e.proof)&&c.verifiedProofs?.includes(e.proof),'复审缺少验证证据')
   }
   const versions=stage?{}:Object.fromEntries(nodes.map(n=>[n,version(s,t,n,c.build)]))
-  const j={stage,snapshot:stage?snapshot(s,c.build):undefined,from:stage?boundaryInfo.from:undefined,to:stage?boundaryInfo.to:undefined,key:'J'+(s.revision+1),id:t.id,tasks,nodes,versions,deps,status:'open',specialist,
+  const j={stage,roleSnapshot:stage&&specialist?roleSnapshot(s,boundaryInfo,nodes[0]):undefined,
+    summaries:stage&&!specialist?boundaryInfo.request.roles.map(role=>{
+      const done=jobs(s).findLast(x=>x.stage&&x.status==='done'&&x.nodes[0]===role&&current(s,x,c.build))
+      return {role,job:done.key,summary:done.results[0].summary.slice(0,200),proof:done.results[0].proof}
+    }):undefined,
+    snapshot:stage?snapshot(s,c.build):undefined,from:stage?boundaryInfo.from:undefined,to:stage?boundaryInfo.to:undefined,key:'J'+(s.revision+1),id:t.id,tasks,nodes,versions,deps,status:'open',specialist,
     build:doc?versions[nodes[0]]:c.build,parent:e.parent,proof:e.proof,
-    direction:stage?direction(s.sessions?.project?.answers):undefined,
+    direction:stage?direction(projectBrief(s)):undefined,
     milestones:stage?group.map(x=>({id:x.id,title:x.title,milestone:x.milestone,acceptance:x.acceptance})):undefined,
     checks:nodes.map(n=>checklist[n]),files:[...new Set(group.flatMap(x=>x.files))],
     authors:[...new Set([s.lead,...group.flatMap(x=>x.authors||[])])],
     risks:group.map(x=>({id:x.id,hits:risks(s,x)})),readOnly:true,
     previous:parent?.reviewer,findings:pending.map(i=>i.key),basis:pending.map(i=>i.history.at(-2)),
-    evidence:s.results?.filter(r=>tasks.includes(r.task)&&r.build===c.build).map(r=>r.proof)||[]}
+    evidence:stage?[...new Set(stageEvidence(s,boundaryInfo,c.build).proofs.filter(p=>tasks.includes(p.task)).map(p=>p.proof))]:s.results?.filter(r=>tasks.includes(r.task)&&r.build===c.build).map(r=>r.proof)||[]}
   s.reviews.push(j)
   return j
 }
@@ -146,7 +177,12 @@ function identity(s,j,c){
   return {reviewer:h.agent,independence:h.verifiable===false?'独立性未验证':'独立性已验证'}
 }
 function report(s,j,e,c){
-  if(j.stage)require(boundary(s).ready,'阶段任务未就绪或不可用')
+  if(j.stage){
+    const b=boundary(s)
+    require(b.ready,'阶段任务未就绪或不可用')
+    require(c.verifiedUserRefs?.includes(b.request?.ref),'转段确认来源失效')
+    require(!stageEvidence(s,b,c.build).gaps.length,'审查版本过期或缺少证据')
+  }
   require(current(s,j,c.build)&&j.tasks.every(k=>{const x=s.tasks.find(t=>t.id===k);return !x.pause&&!x.worker&&!x.waiting}),'审查版本过期或任务已暂停')
   Object.assign(j,identity(s,j,c))
   const rows=e.results
