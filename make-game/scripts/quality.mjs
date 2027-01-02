@@ -25,7 +25,8 @@ export function verificationMatrix(state,build){
   return state.tasks.filter(t=>t.status!=='取消').flatMap(t=>t.acceptance.map(check=>{
     const result=(state.results??[]).findLast(r=>r.task===t.id&&r.id===check&&r.build===build)
     const current=text(build)&&text(result?.proof)&&text(result?.actual)&&
-      (!t.invalidAfter||result.revision>t.invalidAfter)
+      // A failed record invalidates prior evidence in its own revision.
+      (!t.invalidAfter||result.revision>t.invalidAfter||result.invalidates===true&&result.status==='失败'&&result.revision===t.invalidAfter)
     return {task:t.id,id:check,requirements:t.requirements.join(' '),build,
       expected:state.sessions?.['task:'+t.id]?.answers?.proof??'',
       status:current?result.status:'未验证',actual:current?result.actual:'',proof:current?result.proof:''}

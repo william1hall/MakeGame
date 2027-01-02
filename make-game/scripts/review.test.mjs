@@ -183,7 +183,7 @@ test('旧版必须经人工批准迁移，备份保留且不继承虚构通过�
   assert.throws(()=>p.migrate(e,host))
   const backup=p.migrate(e,{...host,verifiedUserRefs:['upgrade'],confirmation:{...e,ref:'upgrade',role:'user'}})
   assert.equal(JSON.parse(fs.readFileSync(backup)).skill,'1.0.0')
-  assert.equal(p.status().state.skill,'1.3.0')
+  assert.equal(p.status().state.skill,'1.4.0')
   assert.deepEqual(p.status().state.reviews,[])
 })
 test('完整接续、写入、验收、交付和索引重建',t=>{
@@ -422,4 +422,18 @@ test('真实项目 M1 到 M2：未确认不启动，零专项一次总审，重�
   assert.equal(project(dir).status().state.reviews.length,1)
   go({action:'start',id:'T02'})
   assert.equal(app.review().reviews.stage.from,'M2')
+})
+
+test('关联制作维度使用当前证据，实测通过不自动代签手感',t=>{
+  const {dir,go,p,start}=fixture(t)
+  start()
+  const app=studio(dir)
+  const craft={bindings:[{area:'操作手感',task:'T01',id:'A01'}]}
+  const get=()=>app.review({craft}).production.checks.find(c=>c.area==='操作手感')
+  assert.equal(get().next,'补充验证')
+  for(const status of ['失败','通过']){
+    go({action:'record',id:'T01'},{verifiedProofs:['demo'],result:{task:'T01',id:'A01',status,actual:'test',proof:'demo',build:p.status().build}})
+    assert.equal(get().next,status==='失败'?'定位失败':'核对真人意见')
+  }
+  assert.throws(()=>app.review({craft:{bindings:[{area:'错误',task:'T01',id:'A01'}]}}))
 })

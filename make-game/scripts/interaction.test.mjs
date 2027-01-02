@@ -99,5 +99,5 @@ test('1.1 迁移保留原待答题和历史，旧题无选项时不猜字母含�
   fs.writeFileSync(path.join(root,'.makegame/state.json'),JSON.stringify(state))
   await app().submit({action:'migrate',userRef:'user-message',reason:'升级',revision:1,build})
   assert.equal((await app().ask(undefined,{textOnly:true})).text,ask.question)
-  assert.equal(p.status().state.skill,'1.3.0')
+  assert.equal(p.status().state.skill,'1.4.0')
 })

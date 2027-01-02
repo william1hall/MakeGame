@@ -23,3 +23,13 @@
 
 可参考 [设计与地图检查](../scripts/design.mjs)、[任务与验收导出](../scripts/quality.mjs) 和 [自建测试](../scripts/review.test.mjs)。
 
+
+## 制作方向与成品检查
+
+review() 返回 direction。只读咨询可直接调用 direction(project)。使用已知 genre、loop、experience、scope、platform。可用 primary 指定主要玩法类型、tone 指定气质、input 指定输入。routes 按 mechanics、visual、interaction、story 指定类型名，直接传同名文本则指定具体设计。story 为 false 或“关闭”时省略剧情。匹配依靠关键词，排除项、混合题材与反讽需人工核实。通用回退先做无装饰原型。basis 标出各维度来源，probe 用于设计验证。建议均不得覆盖确认记录或自动新增系统。
+
+需要产品建议时传 review({craft:{project,features,budget}})，已保存的同名访谈答案优先。只读时也可用 craftPlan(project,features,budget)。临时参数不写入状态，只有正式访谈答案会随阶段派单提供。没有脚本时按相同优先级，先看主要操作和目标设备，再选视觉气质与叙事强度，手工比对相应参考文件。
+
+可传 craft.bindings 数组将检查维度关联到现有验收项，例如 [{area:'操作手感',task:'T01',id:'A01'}]。每项返回 evidence 和 next。失败优先定位，过期证据提示补测，技术通过仍须核对真人反馈。
+
+针对 production.checks，选当前阶段相关维度，复用 verificationMatrix 的 task、id、build、proof。缺项列为未验证，体验项留给真人。发现问题时写明观察、复现路径、预期、影响与修复建议，交回已有 M 阶段流程。一次试玩可覆盖多项，无须逐条询问。功能检查通过但玩家看不懂反馈时，先改信号和操作，再考虑加系统。新函数只分析提供的数据，无法代替真实运行、用户验收和正式 record。

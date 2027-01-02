@@ -1,3 +1,6 @@
+import {attachEvidence,craftPlan} from './craft.mjs'
+export {direction} from './direction.mjs'
+export {craftPlan,scopePlan,compareChoices,auditUI,auditStory,auditRun} from './craft.mjs'
 // Public integration point. Keep the host verifier private from agent-supplied events.
 import {project} from './project.mjs'
 import {present} from './interaction.mjs'
@@ -17,7 +20,7 @@ export {default as guard} from './guard.mjs'
 
 export function studio(root,verify,harness){
   const p=project(root)
-  function review({design,spatial=false}={}){
+  function review({design,spatial=false,craft}={}){
     const {state,changes,clean,compatible,stale,locked,build}=p.status()
     const status={name:state.name,revision:state.revision,owner:state.owner,next:state.next,
       stop:state.stop,dispatchPaused:state.dispatchPaused,changes,clean,compatible,stale,locked,build}
@@ -31,8 +34,13 @@ export function studio(root,verify,harness){
       designReport.errors.push('分案与当前项目或版本不匹配')
       designReport.ok=false
     }
+    const brief={...craft?.project,...state.sessions?.project?.answers}
+    const verification=verificationMatrix(state,build)
+    const plan=craftPlan(brief,craft?.features,craft?.budget)
+    const production=craft?attachEvidence(plan,craft.bindings??[],verification):null
     return {...status,report,pending:state.pending,design:draft,designReport,
-      verification:verificationMatrix(state,build),
+      direction:plan.direction,...(craft?{production}:{}),
+      verification,
       tasks:state.tasks.map(t=>({
         id:t.id,title:t.title,status:t.status,paused:t.pause,waiting:t.waiting,
         current:!t.invalidated&&t.accepted?.build===build,

@@ -11,7 +11,7 @@ const copy=x=>JSON.parse(JSON.stringify(x))
 const run=['start','resume','write','merge','complete','release']
 export function create({name,owner,lead,game,requirements=[]}){
   requireValue([name,owner,lead,game].every(text)&&unique(requirements)&&requirements.every(id),'缺少项目基本信息或需求编号重复')
-  return {name,owner,lead,game,format:1,skill:'1.3.0',revision:0,requirements:[...requirements],
+  return {name,owner,lead,game,format:1,skill:'1.4.0',revision:0,requirements:[...requirements],
     tasks:[],grants:[],sessions:{},answers:{},rules:[],waivers:[],results:[],next:'确认核心循环与首版范围'}
 }
 function invalidate(s,scope){
@@ -167,7 +167,7 @@ function apply(s,e,c,decision){
       const r=c.result
       check(t&&r?.task===t.id&&t.acceptance.includes(r.id)&&r.build===c.build&&text(c.build)&&
         ['通过','失败','未验证','不适用'].includes(r.status)&&text(r.proof)&&text(r.actual),'证据缺项或版本不符')
-      s.results.push({...r,time:now,revision:s.revision+1})
+      s.results.push({...r,time:now,revision:s.revision+1,invalidates:r.status==='失败'})
       if(r.status!=='通过')decision.affected=invalidate(s,'task:'+t.id)
       else if(t.status==='执行中'&&!t.worker)t.status='待验收'
       break

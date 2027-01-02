@@ -35,7 +35,7 @@ function makeGameGuard(state,event,context,childCheck=false){
   if(state.skill&&state.skill!==context.skill)fail('技能要求与加载版本不符')
   if(!text(state.owner)||context.owner!==state.owner)fail('当前工具非主持方')
   if(!Number.isInteger(state.revision)||event.revision!==state.revision)fail('状态版本不一致')
-  if(state.format!==1||context.skill!=='1.3.0'||(state.pin&&context.skill!==state.pin))fail('版本不兼容')
+  if(state.format!==1||context.skill!=='1.4.0'||(state.pin&&context.skill!==state.pin))fail('版本不兼容')
   if(context.clean!==true)fail('文件变化尚未核对')
   if(action==='ask'){
     if(state.stop)fail('全局暂停')

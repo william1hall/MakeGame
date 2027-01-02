@@ -1,3 +1,4 @@
+import {direction} from './direction.mjs'
 import {boundary,requestStage,enterStage} from './milestones.mjs'
 import {text,id,unique,missing,sessions} from './planning.mjs'
 import {confirmed} from './policy.mjs'
@@ -115,6 +116,7 @@ function open(s,t,e,c){
   const versions=stage?{}:Object.fromEntries(nodes.map(n=>[n,version(s,t,n,c.build)]))
   const j={stage,snapshot:stage?snapshot(s,c.build):undefined,from:stage?boundaryInfo.from:undefined,to:stage?boundaryInfo.to:undefined,key:'J'+(s.revision+1),id:t.id,tasks,nodes,versions,deps,status:'open',specialist,
     build:doc?versions[nodes[0]]:c.build,parent:e.parent,proof:e.proof,
+    direction:stage?direction(s.sessions?.project?.answers):undefined,
     milestones:stage?group.map(x=>({id:x.id,title:x.title,milestone:x.milestone,acceptance:x.acceptance})):undefined,
     checks:nodes.map(n=>checklist[n]),files:[...new Set(group.flatMap(x=>x.files))],
     authors:[...new Set([s.lead,...group.flatMap(x=>x.authors||[])])],

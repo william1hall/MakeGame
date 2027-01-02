@@ -56,7 +56,7 @@ export function project(root){
     validate()
     const state=JSON.parse(read(file)), view=inspect()
     const changes=[...new Set([...Object.keys(state.manifest||{}),...Object.keys(view.manifest)])].filter(k=>view.manifest[k]!==state.manifest?.[k])
-    const compatible=state.format===1&&state.skill==='1.3.0'&&(!state.pin||state.pin==='1.3.0')
+    const compatible=state.format===1&&state.skill==='1.4.0'&&(!state.pin||state.pin==='1.4.0')
     const stale=!compatible||!stat(handoff)||read(handoff)!==summary(state)||state.build!==view.build
     return {state,...view,changes,compatible,stale,locked:!!stat(lock),clean:compatible&&!changes.length&&!stale}
   }
@@ -92,7 +92,7 @@ export function project(root){
       const reconcile=event.action==='note'&&event.reconcile===true
       if(reconcile)assert(host.reviewedBuild===build&&event.build===build&&text(event.text),'核对差异后提供当前构建与说明')
       const proofs=Array.isArray(host.verifiedProofs)?host.verifiedProofs:[]
-      const c={...host,time:new Date().toISOString(),skill:'1.3.0',clean:view.clean||reconcile,build,
+      const c={...host,time:new Date().toISOString(),skill:'1.4.0',clean:view.clean||reconcile,build,
         present:Object.keys(manifest),results:s.results.filter(r=>r.build===build).map(r=>proofs.includes(r.proof)?r:{...r,status:'未验证'})}
       if(event.action==='record')assert(proofs.includes(host.result?.proof),'证据未核实')
       if(['write','merge'].includes(event.action)){
@@ -157,12 +157,12 @@ export function project(root){
       const {state:s,changes,build,manifest}=status()
       assert(event.action==='migrate'&&event.revision===s.revision&&event.build===build&&confirmed(event,host)&&
         host.owner===s.owner&&host.actor===s.lead&&text(event.reason)&&!changes.length,'迁移范围、影响说明或审批不符')
-      assert([0,1].includes(s.format)&&['1.0.0','1.1.0','1.2.0','1.3.0'].includes(s.skill)&&(!event.pin||event.pin==='1.3.0')&&!s.tasks.some(t=>t.worker||t.waiting),'未知迁移路径或外部工作未停止')
+      assert([0,1].includes(s.format)&&['1.0.0','1.1.0','1.2.0','1.3.0','1.4.0'].includes(s.skill)&&(!event.pin||event.pin==='1.4.0')&&!s.tasks.some(t=>t.worker||t.waiting),'未知迁移路径或外部工作未停止')
       const old=read(file),oldSummary=stat(handoff)&&read(handoff)
       const backup=path.join(dir,'backup-'+randomUUID()+'.json')
       fs.writeFileSync(backup,old,{flag:'wx'})
       try{
-        const n={...s,skill:'1.3.0',format:1,pin:event.pin||null,revision:s.revision+1,sessions:s.sessions||{},rules:s.rules||[],waivers:s.waivers||[],results:s.results||[]}
+        const n={...s,skill:'1.4.0',format:1,pin:event.pin||null,revision:s.revision+1,sessions:s.sessions||{},rules:s.rules||[],waivers:s.waivers||[],results:s.results||[]}
         if(n.pending&&!n.pending.options)n.pending.options=[]
         if(s.skill==='1.0.0'){
           n.reviews=[];n.issues=[]
